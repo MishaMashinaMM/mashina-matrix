@@ -28,3 +28,5 @@ Path(sys.argv[1]).write_bytes(header)
 PY_FIXTURE
 "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ifirmware/src tests/matrix/probe_test.c -o "$tmp/probe"
 "$tmp/probe" "$tmp/descriptor.bin"
+"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -fsanitize=undefined -Ifirmware/src tests/matrix/write_probe_test.c -o "$tmp/write_probe"
+"$tmp/write_probe"

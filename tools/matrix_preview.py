@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Private, read-only-bank MATRIX preview; MASHINA LOADER installation only.
+"""Private, single-sector write-test MATRIX preview; MASHINA LOADER installation only.
 
-Never enables app persistence, OTA entry or any new flash partition. A
+Never enables app persistence, OTA entry or any new flash partition.
+An explicitly confirmed single-sector diagnostic is the only app mutation. A
 real target link, verified SDK, valid loader, and exact whole-flash
 installation simulation are required before an artifact is written.
 """
@@ -21,8 +22,8 @@ import matrix_layout
 
 LOADER_REF = "a62e64c89900ccaf4d232723caae16bb0857c374"
 PRODUCT = "FM-1_950"
-VERSION = "v0.3.1-probe"
-FILENAME = "MASHINA-MATRIX-v0.3.1-probe.fwsc"
+VERSION = "v0.4-write-test"
+FILENAME = "MASHINA-MATRIX-v0.4-write-test.fwsc"
 APP_FIRST, APP_END, CAPACITY = 0x4000, 0x93000, 0x100000
 
 def audit_install(loader, package, flash_image, work):
@@ -83,7 +84,7 @@ def audit_install(loader, package, flash_image, work):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--one-fm1-read-only-preview", action="store_true", required=True)
+    ap.add_argument("--one-fm1-write-test-preview", action="store_true", required=True)
     ap.add_argument("--loader-audit", type=Path, required=True)
     args=ap.parse_args()
     # Remove old preview output first; a failed build can never leave a
@@ -92,7 +93,7 @@ def main():
     if dest.exists():
         shutil.rmtree(dest)
     (build.OUT/"matrix-layout-report.txt").unlink(missing_ok=True)
-    img=matrix_link.link_checked(PRODUCT, VERSION, probe=True)
+    img=matrix_link.link_checked(PRODUCT, VERSION, probe=True, write_probe=True)
     for rel, sha in build.SDK_SHA256.items():
         if hashlib.sha256(pkg.sdk_file(rel)).hexdigest()!=sha:
             raise SystemExit("SDK integrity mismatch: "+rel)
@@ -117,7 +118,7 @@ def main():
     (dest/FILENAME).write_bytes(raw)
     (dest/"SHA256SUMS").write_text(f"{hashlib.sha256(raw).hexdigest()}  {FILENAME}\n")
     (dest/"INSTALL-AUDIT.txt").write_text(
-        "MATRIX factory-bank-only preview — no runtime flash writes\n"
+        "MATRIX factory-bank preview — install writes app only; opt-in diagnostic may erase/program one bank-pool sector\n"
         +f"Target app: {len(img)} bytes; package: {len(raw)} bytes\n"
         +f"Installer reference: MASHINA LOADER {LOADER_REF}\n"
         +"\n".join(report)+"\n")
@@ -134,9 +135,12 @@ def main():
         "No USB bank import, permanent storage, restore-last or built-in update entry.\n"
         "Read-only probe runs before audio on clean boot. Hold HOME; SELECT to SYSTEM page with ABOUT; turn knob 3 clockwise, OCT+; SELECT scroll to STORAGE PROBE.\n"
         "Photograph JEDEC, RAW/XIP state, checked bytes, window status and MXN1 status. If failed, include DETAIL and SFC/CACHE/MUX/SPI/BAUD lines.\n"
-        "A reported match is diagnostic only; it does not authorize writes or load resident banks.\n"
+        "A reported read match is diagnostic only. No resident banks or general writes.\n"
+        "To run destructive one-sector test, power on holding HOME+SAVE on old-chip only. Release all buttons, then hold PLAY 2 seconds after warning. OCT- or 15s timeout cancels.\n"
+        "This erases prior user data in 4 KiB bank-pool sector 0xDE000; no automatic restoration. Export first, do not disconnect power.\n"
+        "Photograph WRITE TEST PASS or failure in ABOUT. A watchdog reset aborts the test; do not retry without reporting.\n"
         "Both chip write sets were checked in host simulation; only old-chip FM1 has prior\n"
-        "physical installer verification. MATRIX sound/boot/USB hardware still untested.\n")
+        "physical installer verification. Old-chip sampled reads verified in v0.3.1; v0.4 physical writes and sound/USB verification pending.\n")
     shutil.copytree(build.SRC/"LICENSES",dest/"LICENSES")
     for n in ("LICENSE","LICENSING.md"):
         shutil.copy(build.SRC/n,dest/n)

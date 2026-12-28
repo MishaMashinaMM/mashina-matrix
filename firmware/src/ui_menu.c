@@ -286,7 +286,16 @@ static int32_t menu_document(int32_t y, int draw)
                 matrix_probe_result.store==MX_STORE_IO?"MXN1 READ ERROR":"NOT VALID MXN1";
             y=menu_text(state,y,T_TEXT,draw);
         }
+#if MASHINA_MATRIX_WRITE_PROBE
+        y=menu_text(matrix_write_text(),y,T_THEME,draw);
+        if(matrix_write_reason) {
+            str_cpy(b,"WRITE DETAIL ",sizeof b);fmt_int(n,(int32_t)matrix_write_reason);
+            str_cpy(b+str_len(b),n,12);y=menu_text(b,y,T_TEXT,draw);
+        }
+        y=menu_text("FACTORY BANKS ONLY. NO SAVES.",y,T_MID,draw);
+#else
         y=menu_text("FACTORY BANKS ONLY. NO WRITES.",y,T_MID,draw);
+#endif
         y-=216-8;
     }
 #endif

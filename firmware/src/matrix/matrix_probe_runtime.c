@@ -6,6 +6,37 @@
 #include "fm1_matrix_probe.h"
 static mxq_result matrix_probe_result;
 static mpr_diag matrix_probe_diag;
+#if MASHINA_MATRIX_WRITE_PROBE
+#include "fm1_matrix_write_probe.h"
+static unsigned matrix_write_status;
+static unsigned matrix_write_reason;
+static int matrix_write_mutate(void *ctx,unsigned op,unsigned page)
+{
+    (void)ctx;
+    fm1_wdt_feed();
+    int result=mpw_mutate(op,page,&matrix_probe_diag);
+    if(result)matrix_write_reason=matrix_probe_diag.reason;
+    return result;
+}
+static const char *matrix_write_text(void)
+{
+    switch(matrix_write_status) {
+    case MXW_REFUSED:return "WRITE TEST REFUSED";
+    case MXW_CANCELLED:return "WRITE TEST CANCELLED";
+    case MXW_GUARD_IO:return "GUARD READ FAILED";
+    case MXW_ERASE:return "SECTOR ERASE FAILED";
+    case MXW_ERASE_CHECK:return "ERASE VERIFY FAILED";
+    case MXW_PROGRAM:return "PAGE PROGRAM FAILED";
+    case MXW_PATTERN_CHECK:return "PATTERN VERIFY FAILED";
+    case MXW_FINAL_ERASE:return "FINAL ERASE FAILED";
+    case MXW_FINAL_CHECK:return "FINAL VERIFY FAILED";
+    case MXW_GUARD_CHANGED:return "GUARD SAMPLES CHANGED";
+    case MXW_PASS:return "WRITE TEST PASS";
+    case MXW_RESET:return "WRITE TEST RESET";
+    default:return "WRITE TEST NOT RUN";
+    }
+}
+#endif
 static int matrix_probe_id(void *ctx,uint32_t *id)
 {
     (void)ctx;fm1_wdt_feed();return mpr_jedec(id,&matrix_probe_diag);
@@ -79,3 +110,16 @@ static const char *matrix_probe_detail(void)
     default:return "DETAIL: TRANSFER COMPLETE";
     }
 }
+
+#if MASHINA_MATRIX_WRITE_PROBE
+static void matrix_write_run(void)
+{
+    /* Refuse even a damaged MATRIX header, not just a successfully mounted
+     * store. Explicit confirmation only permits testing foreign/empty data. */
+    if(!mxw_eligible(&matrix_probe_result)) {
+        matrix_write_status=MXW_REFUSED;return;
+    }
+    const mxw_io io={0,matrix_write_mutate,matrix_probe_raw,matrix_probe_map};
+    matrix_write_status=mxw_run(&io,&matrix_probe_result,1);
+}
+#endif

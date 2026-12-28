@@ -94,6 +94,8 @@ Stage 4C7/4C7B adds the [v0.3.1 probe preview](MATRIX-PROBE.md). The v0.3.1 old-
 
 ## Before enabling physical storage
 
+4C8 adds the [private single-sector diagnostic](MATRIX-WRITE-PROBE.md) at 0xDE000, which remains part of the bank pool. This does not authorize general persistence.
+
 Need installed-device identity and ownership, explicit clean-init path
 (no formatting on mount error), read-only JEDEC/geometry and raw-versus-XIP
 validation on the actual device, separately audited RAM flash driver with

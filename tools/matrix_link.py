@@ -10,7 +10,7 @@ import matrix_layout
 from matrix_generate import generate
 
 # Do not invoke the inherited packager's main(), even on a successful link.
-def link_checked(product="MATRIX-DEV", version="v0.1-link", probe=False):
+def link_checked(product="MATRIX-DEV", version="v0.1-link", probe=False, write_probe=False):
     # A link report must always represent the same safe preview configuration.
     # Refuse overrides rather than quietly masking a requested unsafe mode.
     for key in (
@@ -26,7 +26,10 @@ def link_checked(product="MATRIX-DEV", version="v0.1-link", probe=False):
         os.environ[key] = "0"
     if os.environ.get("MASHINA_MATRIX_READ_PROBE","0")!="0":
         raise SystemExit("Probe must be selected by the gated preview builder")
+    if os.environ.get("MASHINA_MATRIX_WRITE_PROBE","0")!="0" or (write_probe and not probe):
+        raise SystemExit("Write probe must be selected by the gated preview builder")
     os.environ["MASHINA_MATRIX_READ_PROBE"]="1" if probe else "0"
+    os.environ["MASHINA_MATRIX_WRITE_PROBE"]="1" if write_probe else "0"
     os.environ["FELUCCA_NO_SEQUENCER"] = "1"
     build.PRODUCT = product
     build.VERSION = version
@@ -45,7 +48,7 @@ def link_checked(product="MATRIX-DEV", version="v0.1-link", probe=False):
     for name in ("fl_erase4k_ram", "fl_prog_ram", "ota_commit", "ota_boot_cleanup"):
         if re.search(r"\s"+name+r"(?:\.[\w.]+)?$", syms, re.M):
             errors.append("Unexpected runtime flash/update symbol: "+name)
-    # Only the three read/setup RAM roots may exist in the probe. No legacy
+    # Only declared probe RAM roots may exist. No legacy
     # NOR read/write HAL or OTA symbols are allowed. build.check separately
     # rejects ANY call instruction in .ram_text.
     for name in ("fl_jedec_ram","fl_read_ram","fl_status_ram","fl_write","fl_erase4k"):
@@ -54,6 +57,8 @@ def link_checked(product="MATRIX-DEV", version="v0.1-link", probe=False):
     for name in ("mpr_jedec_ram","mpr_read_ram","mpr_plain_ram"):
         found=re.search(r"^[0-9a-fA-F]+\s+.*?\s+\.ram_text\s+[0-9a-fA-F]+\s+"+name+r"$",syms,re.M)
         if bool(found)!=probe:errors.append("Read-only RAM probe symbol mismatch: "+name)
+    found=re.search(r"^[0-9a-fA-F]+\s+.*?\s+\.ram_text\s+[0-9a-fA-F]+\s+mpw_mutate_ram$",syms,re.M)
+    if bool(found)!=write_probe:errors.append("Single-sector write RAM root mismatch")
     # Verify the three compiled MTR1 byte arrays are exactly the generated
     # banks, located inside the application image rather than writable RAM.
     for bank in ("additive", "fm", "formant"):
@@ -76,8 +81,9 @@ def link_checked(product="MATRIX-DEV", version="v0.1-link", probe=False):
     except ValueError as exc:
         errors.append(str(exc))
     report = ["MATRIX target link audit ONLY — NOT INSTALLABLE.",
-              "No OTA loader, FWSC, physical flash mutation or physical-layout validation.",
+              "No OTA loader or FWSC produced by this link step. Physical verification separate.",
               "Read-only storage probe linked: "+str(probe),
+              "Private one-sector write test linked: "+str(write_probe),
               *("OK: " + n for n in notes), *("FAIL: " + e for e in errors)]
     (build.OUT / "matrix-link-report.txt").write_text("\n".join(report) + "\n")
     print("\n".join(report))

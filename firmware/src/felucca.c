@@ -9,6 +9,12 @@
 #ifndef MASHINA_MATRIX_READ_PROBE
 #define MASHINA_MATRIX_READ_PROBE 0
 #endif
+#ifndef MASHINA_MATRIX_WRITE_PROBE
+#define MASHINA_MATRIX_WRITE_PROBE 0
+#endif
+#if MASHINA_MATRIX_WRITE_PROBE && !MASHINA_MATRIX_READ_PROBE
+#error "MATRIX write probe requires read-only probe"
+#endif
 #ifndef FELUCCA_FLASH
 #define FELUCCA_FLASH 0          /* MATRIX has no verified target storage layout yet */
 #endif

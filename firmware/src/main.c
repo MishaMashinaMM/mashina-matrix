@@ -240,6 +240,50 @@ static __attribute__((noinline)) void cpu_clock(void)
 #endif
 }
 
+#if MASHINA_MATRIX_WRITE_PROBE
+/* Before clocks, audio, USB, timer IRQ or core 1. No normal boot ever writes.
+ * Require a boot chord, release, a visible warning and a new sustained PLAY. */
+static void matrix_write_boot(void)
+{
+    fm1_input_init();panel_init();
+    for(unsigned i=0;i<16u;++i)fm1_input_scan();
+    uint32_t chord=(1u<<panel.btn[B_HOME])|(1u<<panel.btn[B_SAVE]);
+    if(fm1_in.buttons!=chord || fm1_in.notes)return;
+    if(!mxw_eligible(&matrix_probe_result)) {matrix_write_status=MXW_REFUSED;return;}
+    lcd_fill(0,0,240,240,T_BG);
+    draw_text_line(0,12,240,&AF_M,"FLASH WRITE TEST",T_THEME,T_BG,1);
+    draw_text_line(0,48,240,&AF_S,"ERASES 4 KiB USER DATA",T_TEXT,T_BG,1);
+    draw_text_line(0,72,240,&AF_S,"BACK UP BEFORE TEST",T_TEXT,T_BG,1);
+    draw_text_line(0,100,240,&AF_S,"RELEASE ALL BUTTONS",T_TEXT,T_BG,1);
+    draw_text_line(0,124,240,&AF_S,"THEN HOLD PLAY 2 SEC",T_TEXT,T_BG,1);
+    draw_text_line(0,150,240,&AF_S,"OCT- CANCEL / 15 SEC",T_TEXT,T_BG,1);
+    lcd_sync();
+    mxw_consent consent={0};
+    uint32_t start=FM1_T4_CNT,play=1u<<panel.btn[B_PLAY];
+    matrix_write_status=MXW_CANCELLED;
+    for(unsigned i=0;i<30000u && (uint32_t)(FM1_T4_CNT-start)<360000000u;++i) {
+        fm1_wdt_feed();fm1_input_scan();
+        if(fm1_in.buttons&(1u<<panel.btn[B_OCTDN]))break;
+        if(!mxw_confirm(&consent,fm1_in.buttons,fm1_in.notes,play,FM1_T4_CNT))continue;
+        lcd_fill(0,0,240,240,T_BG);
+        draw_text_line(0,100,240,&AF_M,"TESTING FLASH",T_THEME,T_BG,1);
+        draw_text_line(0,128,240,&AF_S,"DO NOT POWER OFF",T_TEXT,T_BG,1);
+        lcd_sync();
+        felucca_dbg.stage=0xE5u;
+        /* Descriptor, actual JEDEC, raw/XIP and mount status rechecked after
+         * confirmation and after LCD/input initialization. Fail closed. */
+        matrix_probe_boot();
+        matrix_write_run();
+        felucca_dbg.stage=0;
+        break;
+    }
+    lcd_fill(0,0,240,240,T_BG);
+    draw_text_line(0,100,240,&AF_M,matrix_write_text(),T_THEME,T_BG,1);
+    lcd_sync();fm1_wdt_feed();fm1_delay_ms(1200);
+    draw_splash();lcd_sync();
+}
+#endif
+
 static void fm1_main(void)
 {
     uint32_t ms, said, ui_ready_ms;
@@ -283,6 +327,12 @@ static void fm1_main(void)
     usb_serial_apply();                                 /* (#67: the saved USB SERIAL before usb_start) */
     lcd_init();
     draw_splash();                                      /* ui_draw.c (1.1.5) */
+#if MASHINA_MATRIX_WRITE_PROBE
+    if(felucca_dbg.prev_stage==0xE5u && (bootguard.failed || (fm1_boot.p3_rst&4u)))
+        matrix_write_status=MXW_RESET;
+    else if(!bootguard.failed && !(fm1_boot.p3_rst&4u))
+        matrix_write_boot();
+#endif
 
     said = cpu_boot();
     cpu_clock();
