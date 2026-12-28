@@ -260,8 +260,15 @@ static void fm1_main(void)
     felucca_dbg.prev_rst = fm1_boot.p3_rst;
     felucca_dbg.stage=0;
     felucca_dbg.page=0;
-#if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
-    /* Load calibration and bonds now; actual RF preinit precedes core 1. */
+#if MASHINA_MATRIX_READ_PROBE
+    /* Same early boot point as the established settings/raw NOR loader:
+     * before LCD, panel or clock changes, before any audio/USB/core 1. */
+    if(!bootguard.failed && !(fm1_boot.p3_rst&4u) &&
+       !(fm1_crash.magic==FM1_CRASH_MAGIC && fm1_crash.count!=crash_seen)) {
+        felucca_dbg.stage=0xE4u;
+        matrix_probe_boot();
+        felucca_dbg.stage=0;
+    }
 #endif
     persist_boot();
 #if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
@@ -282,17 +289,6 @@ static void fm1_main(void)
     fm1_input_init();
     fm1_adc_init();
     panel_init();
-#if MASHINA_MATRIX_READ_PROBE
-    /* Run only during a clean boot, not a recovery boot or after a hang.
-     * No audio/USB timer or core 1 has been started. Finish LCD DMA first. */
-    if(!bootguard.failed && !(fm1_boot.p3_rst&4u) &&
-       !(fm1_crash.magic==FM1_CRASH_MAGIC && fm1_crash.count!=crash_seen)) {
-        lcd_sync();
-        felucca_dbg.stage=0xE4u;
-        matrix_probe_boot();
-        felucca_dbg.stage=0;
-    }
-#endif
     /* Verify the immutable embedded banks before any audio access. A failed
      * bind leaves all slots empty and the oscillator silent. */
     if (!matrix_bind_factory()) {

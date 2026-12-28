@@ -5,13 +5,14 @@
 #include "matrix_probe.h"
 #include "fm1_matrix_probe.h"
 static mxq_result matrix_probe_result;
+static mpr_diag matrix_probe_diag;
 static int matrix_probe_id(void *ctx,uint32_t *id)
 {
-    (void)ctx;fm1_wdt_feed();return mpr_jedec(id);
+    (void)ctx;fm1_wdt_feed();return mpr_jedec(id,&matrix_probe_diag);
 }
 static int matrix_probe_raw(void *ctx,uint32_t p,uint8_t *dst,uint32_t n)
 {
-    (void)ctx;fm1_wdt_feed();return mpr_read(p,dst,n);
+    (void)ctx;fm1_wdt_feed();return mpr_read(p,dst,n,&matrix_probe_diag);
 }
 static int matrix_probe_map(void *ctx,uint32_t p,uint8_t *dst,uint32_t n)
 {
@@ -21,7 +22,7 @@ static int matrix_probe_map(void *ctx,uint32_t p,uint8_t *dst,uint32_t n)
 }
 static int matrix_probe_plain(void *ctx)
 {
-    (void)ctx;fm1_wdt_feed();return mpr_plain();
+    (void)ctx;fm1_wdt_feed();return mpr_plain(&matrix_probe_diag);
 }
 static int matrix_probe_store_read(void *ctx,uint32_t off,uint8_t *dst,uint32_t n)
 {
@@ -57,5 +58,24 @@ static const char *matrix_probe_status(void)
     case MXQ_MISMATCH:return "RAW / XIP DIFFER";
     case MXQ_MATCH:return "RAW / XIP MATCH";
     default:return "SKIPPED (RECOVERY BOOT)";
+    }
+}
+
+static const char *matrix_probe_detail(void)
+{
+    switch(matrix_probe_diag.reason) {
+    case MPR_CACHE_WAIT:return "DETAIL: CACHE TIMEOUT";
+    case MPR_SFC_WAIT:return "DETAIL: SFC BUSY";
+    case MPR_CONTINUOUS:return "DETAIL: SFC MODE 6/7";
+    case MPR_TX_ID:return "DETAIL: JEDEC TX TIMEOUT";
+    case MPR_RX_ID0:return "DETAIL: ID BYTE 1 TIMEOUT";
+    case MPR_RX_ID1:return "DETAIL: ID BYTE 2 TIMEOUT";
+    case MPR_RX_ID2:return "DETAIL: ID BYTE 3 TIMEOUT";
+    case MPR_READ_CMD:return "DETAIL: READ CMD TIMEOUT";
+    case MPR_READ_ADDR:return "DETAIL: READ ADDR TIMEOUT";
+    case MPR_READ_DUMMY:return "DETAIL: DUMMY TIMEOUT";
+    case MPR_READ_DATA:return "DETAIL: DATA TIMEOUT";
+    case MPR_INVALID:return "DETAIL: INVALID RANGE";
+    default:return "DETAIL: TRANSFER COMPLETE";
     }
 }

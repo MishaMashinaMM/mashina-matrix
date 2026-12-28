@@ -63,7 +63,7 @@ jobs:
       - name: Upload the verified single-device preview
         uses: actions/upload-artifact@v4
         with:
-          name: MASHINA-MATRIX-v0.3-probe
+          name: MASHINA-MATRIX-v0.3.1-probe
           path: build/matrix-preview/
           if-no-files-found: error
           retention-days: 14

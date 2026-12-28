@@ -270,6 +270,15 @@ static int32_t menu_document(int32_t y, int draw)
         str_cpy(b,"CHECKED ",sizeof b);fmt_int(n,(int32_t)matrix_probe_result.checked);
         str_cpy(b+str_len(b),n,12);str_cpy(b+str_len(b)," BYTES",8);
         y=menu_text(b,y,T_TEXT,draw);
+        if(matrix_probe_result.status==MXQ_JEDEC_IO || matrix_probe_result.status==MXQ_RAW_IO ||
+           matrix_probe_result.status==MXQ_PLAIN_IO || matrix_probe_result.status==MXQ_UNKNOWN_CHIP) {
+            y=menu_text(matrix_probe_detail(),y,T_THEME,draw);
+            str_cpy(b,"SFC ",sizeof b);hex8(b+4,matrix_probe_diag.sfc);y=menu_text(b,y,T_TEXT,draw);
+            str_cpy(b,"CACHE ",sizeof b);hex8(b+6,matrix_probe_diag.cache);y=menu_text(b,y,T_TEXT,draw);
+            str_cpy(b,"MUX ",sizeof b);hex8(b+4,matrix_probe_diag.mux);y=menu_text(b,y,T_TEXT,draw);
+            str_cpy(b,"SPI ",sizeof b);hex8(b+4,matrix_probe_diag.spi);y=menu_text(b,y,T_TEXT,draw);
+            str_cpy(b,"BAUD ",sizeof b);hex8(b+5,matrix_probe_diag.baud);y=menu_text(b,y,T_TEXT,draw);
+        }
         if(matrix_probe_result.status==MXQ_MATCH) {
             y=menu_text(matrix_probe_result.plain_changed?"PLAIN WINDOW SET":"MAP ALREADY PLAIN",y,T_TEXT,draw);
             const char *state=matrix_probe_result.store==MX_STORE_OK?"MXN1 VALID":
