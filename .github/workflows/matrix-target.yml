@@ -74,6 +74,7 @@ jobs:
           name: matrix-target-link-audit
           path: |
             build/matrix-link-report.txt
+            build/matrix-layout-report.txt
             build/felucca.map
             build/felucca.symbols.txt
             build/felucca.dis

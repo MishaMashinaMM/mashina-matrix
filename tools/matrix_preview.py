@@ -17,6 +17,7 @@ import tempfile
 import build
 import fm1pkg_make as pkg
 import matrix_link
+import matrix_layout
 
 LOADER_REF = "a62e64c89900ccaf4d232723caae16bb0857c374"
 PRODUCT = "FM-1_950"
@@ -90,12 +91,18 @@ def main():
     dest=build.OUT/"matrix-preview"
     if dest.exists():
         shutil.rmtree(dest)
+    (build.OUT/"matrix-layout-report.txt").unlink(missing_ok=True)
     img=matrix_link.link_checked(PRODUCT, VERSION)
     for rel, sha in build.SDK_SHA256.items():
         if hashlib.sha256(pkg.sdk_file(rel)).hexdigest()!=sha:
             raise SystemExit("SDK integrity mismatch: "+rel)
     ota=build.build_loader()
     flash=pkg.flash_image(img, pkg.KEY)  # no inherited layout marker or resource
+    # Decode the exact packaged bytes, including real SDK config, and verify
+    # the proposed layout. This does not activate that layout in the preview.
+    layout=matrix_layout.report(flash,img,(build.OUT/"felucca.symbols.txt").read_text(),pkg.KEY)
+    (build.OUT/"matrix-layout-report.txt").write_text(layout)
+    print(layout)
     raw=pkg.ufw(flash, ota, PRODUCT)
     with tempfile.TemporaryDirectory(prefix="matrix-package-audit-", dir=build.OUT) as tmp:
         work=Path(tmp)
@@ -113,6 +120,7 @@ def main():
         +f"Installer reference: MASHINA LOADER {LOADER_REF}\n"
         +"\n".join(report)+"\n")
     shutil.copy(build.OUT/"matrix-link-report.txt",dest/"TARGET-LINK.txt")
+    shutil.copy(build.OUT/"matrix-layout-report.txt",dest/"CANDIDATE-LAYOUT.txt")
     (dest/"READ-ME-FIRST.txt").write_text(
         "Experimental MASHINA MATRIX factory-bank preview for ONE FM1.\n"
         "Use the latest MASHINA LOADER on previously tested old-chip FM1 hardware.\n"

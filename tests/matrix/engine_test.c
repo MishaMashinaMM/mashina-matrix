@@ -5,6 +5,7 @@
 #include "matrix_host.h"
 #include <assert.h>
 #include "nor_fixture.h"
+#include "../../firmware/src/matrix/matrix_layout.h"
 static test_nor resident;
 
 static uint8_t *read_bank(const char *path,size_t *size)
@@ -306,6 +307,68 @@ static void fixture_bank(unsigned i,const uint8_t *p,uint32_t n)
     assert(mx_bank_open(&matrix_banks[i],p,n));
     matrix_bank_sizes[i]=n;matrix_bank_crcs[i]=~mx_crc_update(UINT32_MAX,p,n);
 }
+/* Full physical address-space simulation. Deliberately distinct outside
+ * bytes detect a bad adapter offset, not just relative-arena corruption. */
+typedef struct { uint8_t data[MXL_CAPACITY];unsigned writes; } layout_nor;
+static int layout_read(void *ctx,uint32_t off,uint8_t *dst,uint32_t n)
+{
+    layout_nor *f=ctx;uint32_t p;
+    if(!mxl_translate(MXL_READ,off,n,&p)) return -1;
+    memcpy(dst,f->data+p,n);return 0;
+}
+static const uint8_t *layout_map(void *ctx,uint32_t off,uint32_t n)
+{
+    layout_nor *f=ctx;uint32_t p;
+    return mxl_translate(MXL_MAP,off,n,&p)?f->data+p:0;
+}
+static int layout_erase(void *ctx,uint32_t off)
+{
+    layout_nor *f=ctx;uint32_t p;
+    if(!mxl_translate(MXL_ERASE,off,MXL_SECTOR,&p)) return -1;
+    memset(f->data+p,255,MXL_SECTOR);++f->writes;return 0;
+}
+static int layout_program(void *ctx,uint32_t off,const uint8_t *src,uint32_t n)
+{
+    layout_nor *f=ctx;uint32_t p;
+    if(!mxl_translate(MXL_PROGRAM,off,n,&p)) return -1;
+    for(uint32_t i=0;i<n;++i) {
+        assert((f->data[p+i]&src[i])==src[i]);f->data[p+i]&=src[i];
+    }
+    ++f->writes;return 0;
+}
+static uint8_t layout_sentinel(uint32_t i,unsigned seed)
+{
+    return (uint8_t)(i^(i>>8)^(i>>15)^seed);
+}
+static void test_layout_journal(const mx_source *first,const mx_source *next)
+{
+    static layout_nor f;
+    for(unsigned chip=0;chip<2;++chip) {
+        assert(mxl_geometry(chip?MXL_NEW_JEDEC:MXL_OLD_JEDEC,MXL_CAPACITY,
+                            MXL_VM_BEGIN,MXL_VM_BEGIN,MXL_VM_END-MXL_VM_BEGIN));
+        f.writes=0;
+        for(uint32_t i=0;i<MXL_CAPACITY;++i) f.data[i]=layout_sentinel(i,chip?0x35:0xc2);
+        mx_storage s={&f,layout_read,layout_erase,layout_program,layout_map,MXL_ARENA};
+        mxj_snapshot snap;
+        /* Another firmware's data is not permission to format. */
+        assert(mxj_replace(&s,first,&snap)==MX_STORE_CORRUPT && !f.writes);
+        /* Explicitly initialize the candidate in the fixture, not the device. */
+        memset(f.data+MXL_BEGIN,255,MXL_END-MXL_BEGIN);
+        assert(mxj_replace(&s,first,&snap)==MX_STORE_OK && snap.generation==1);
+        assert(mxj_replace(&s,next,&snap)==MX_STORE_OK && snap.generation==2);
+        static mxb_state stage;mxb_info info;matrix_blob banks[8];
+        assert(mxj_stage(&s,&snap,&info,&stage,banks)==MXA_OK);
+        assert(stage.valid && info.crc==snap.crc);
+        for(uint32_t i=0;i<MXL_CAPACITY;++i)
+            if(i<MXL_BEGIN || i>=MXL_END) assert(f.data[i]==layout_sentinel(i,chip?0x35:0xc2));
+        assert(layout_erase(&f,MXL_END-MXL_BEGIN)==-1);
+        assert(layout_program(&f,0xffffffffu,(const uint8_t *)"x",1)==-1);
+    }
+    assert(MXL_PAYLOAD==143360u);
+    assert(mxb_metadata_bytes(15,UINT32_MAX,255)+4==10220u);
+    puts("MXJ1 full 1 MiB NOR: both chip geometries, dirty region rejection, two generations, all excluded bytes unchanged PASS");
+}
+
 static void test_backup_journal(void)
 {
     mx_performance original,live;
@@ -427,6 +490,7 @@ static void test_backup_journal(void)
     assert(trk[0].p[P_MX_A_PATH]==MX_PATH_ORBIT);
     memcpy(matrix_banks,saved,sizeof saved);memcpy(matrix_bank_sizes,sizes,sizeof sizes);
     memcpy(matrix_bank_crcs,crcs,sizeof crcs);assert(mxp_restore(original.b,MXP_BYTES)==MXP_OK);
+    test_layout_journal(&src,&next);
     free(old.data);free(newer.data);
     printf("MXB1/MXD1 complete state, dedup, staging and MXJ1 %u interrupted writes, source substitution and recovery PASS\n",3u*operations);
 }

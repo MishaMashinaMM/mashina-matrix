@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Actual target RAM reservation, measured by link audit. Dormant until a
+ * separately verified coordinator exists; not an automatic boot restore. */
+#include "matrix_layout.h"
+_Static_assert(MXL_SECTOR==MX_STORE_SECTOR && MXL_PAGE==MX_STORE_PAGE,"NOR geometry");
+typedef struct {
+    mxb_state state;
+    mxb_info info;
+    matrix_blob banks[MXA_MAX_BANKS];
+} mx_restore_workspace;
+/* KEEP in .bss even in the read-only preview. It is cleared with .bss. */
+static mx_restore_workspace matrix_restore_workspace
+    __attribute__((used,section(".matrix_workspace"),aligned(4)));
+/* Wire maxima are derived from the actual codecs, kept for the audit.
+ * No scheduling or write capabilities are linked by this measurement. */
+static const uint32_t matrix_layout_wire[5]
+    __attribute__((used,section(".matrix_layout_wire"),aligned(4))) = {
+    MXB_HEADER+MXP_BYTES*(1+MXP_SLOTS)+MXS_BYTES*MXS_SLOTS+MXM_BYTES*MXM_SLOTS+MXD_BYTES+4,
+    MX_HEADER_BYTES, MX_LEVELS*MX_TABLE_SAMPLES*2u,
+    sizeof(mx_restore_workspace), MXA_MAX_BANKS
+};

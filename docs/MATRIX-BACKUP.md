@@ -77,6 +77,7 @@ a fixed number of banks of a given size (eight logical slots remain).
 No automatic flash writes while playing or on control changes; explicit
 save/restore coordinator and flash-wear evaluation are future target work.
 The equation is not a claim of usable FM1 capacity or a flash address.
+Stage 4C5 defines a conservative [candidate layout and capacity](MATRIX-LAYOUT.md) subject to physical verification.
 
 ## Target integration gates
 

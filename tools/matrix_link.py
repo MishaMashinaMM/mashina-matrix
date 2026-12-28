@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import build
+import matrix_layout
 from matrix_generate import generate
 
 # Do not invoke the inherited packager's main(), even on a successful link.
@@ -57,6 +58,11 @@ def link_checked(product="MATRIX-DEV", version="v0.1-link"):
             errors.append("Linked bank bytes or bounds mismatch: " + name)
         else:
             notes.append(f"{name}: {size} validated XIP bytes at {address:#x}")
+    try:
+        _,_,_,_,workspace,spare=matrix_layout.link_evidence(img,syms)
+        notes.append(f"Reserved MATRIX restore workspace {workspace} B; remaining RAM {spare} B")
+    except ValueError as exc:
+        errors.append(str(exc))
     report = ["MATRIX target link audit ONLY — NOT INSTALLABLE.",
               "No OTA loader, FWSC, flash storage or physical-layout validation.",
               *("OK: " + n for n in notes), *("FAIL: " + e for e in errors)]

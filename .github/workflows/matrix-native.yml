@@ -20,5 +20,7 @@ jobs:
         run: bash tests/matrix/run_storage.sh
       - name: Run six-track MATRIX engine integration tests
         run: bash tests/matrix/run_engine.sh
+      - name: Verify candidate physical layout and package decoding
+        run: bash tests/matrix/run_layout.sh
       - name: Check MATRIX-only firmware C translation unit and storage gate
         run: bash tests/matrix/run_syntax.sh
