@@ -1009,7 +1009,7 @@ static struct {
 } lib = {0xFFFFFFFFu, 0, {0}, {{0}}};
 static void lib_poll(void)                              /* (graph_signature, once a frame) */
 {
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
     return;
 #endif
     if (lib.gen != lib_gen()) {
@@ -1241,7 +1241,7 @@ static uint32_t graph_signature(void)
             h += graph_pname_sig + (uint32_t)(live.cur + 1) * 40503u;
         }
         if (pg->graph == GR_SLOTS) {
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
             /* The flat SAVE grid depends on the project catalog and active
              * slot, never on an ARRANGE row or retired song scene. */
             h ^= (uint32_t)(live.cur + 1) * 40503u + lib_gen() * 7919u;

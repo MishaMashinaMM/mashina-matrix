@@ -97,7 +97,27 @@ Native tests capture/restore all saved control values, reject every
 single-byte corruption, re-sealed invalid fields and bank mismatches, and
 verify rejected loads leave settings unchanged. The runtime restore helper
 requires a stopped/quiesced engine; its future panel integration must reset
-voices/automation and resync controls. The existing project/preset UI and
-legacy codec have not yet been replaced; the format does not yet include
+voices/automation and resync controls. Stage 4B1 did not replace UI or the legacy codec; the format does not yet include
 device-level preferences, learned MIDI tables or stored bank contents.
 No physical storage/USB write or backup flow is enabled.
+
+## Stage 4B2: RAM projects
+
+SAVE > PROJECTS shows four named, volatile RAM slots. K1 selects a slot, K2
+displays its name, K3 selects LOAD and K4 SAVE; OCT+ confirms the selected
+action. Holding SAVE provides slot selection and OCT+/OCT- store/recall.
+REC long press switches to live recall; the first four keyboard keys recall
+whole performances (empty/mismatched slots leave current settings alone).
+Clearing or renaming a slot changes only that slot. GLO undo/redo uses MXP1.
+The old FUN*/MPR project codec and song arranger runtime are not used.
+
+Recall first checks the record and waveform identities, then pauses the
+audio IRQ and parks outstanding second-core work, clears voice and MIDI
+ownership/automation, publishes the controls, and resyncs routing and UI.
+Notes held across recall must be pressed again. Old voice tails are cut, not
+crossfaded; the actual interruption/audio behavior awaits FM1 tests.
+The user-sound preset library is still inherited and must be replaced next.
+All four slots and undo are volatile: power off loses them; physical writes,
+USB backup and automatic restore-last remain disabled. The native directory
+and codec tests pass; target UI/recall source was syntax checked, not run on
+physical FM1.

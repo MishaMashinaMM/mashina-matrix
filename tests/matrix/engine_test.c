@@ -170,7 +170,29 @@ static void test_performance(void)
     assert(mxp_capture(&again,"TEST LIVE"));
     assert(!memcmp(saved.b,again.b,MXP_BYTES));
     assert(!memcmp(cm_rows,cm,sizeof cm));
+    mxp_slots slots={0};
+    char name[MXP_NAME_LEN+1];
+    assert(!mxps_used(&slots,0) && !mxps_name(&slots,0,name));
+    assert(mxps_save(&slots,0,&saved) && mxps_save(&slots,3,&original));
+    assert(!mxps_save(&slots,4,&saved) && mxps_used(&slots,0) && mxps_used(&slots,3));
+    assert(mxps_name(&slots,0,name) && !strcmp(name,"TEST LIVE"));
+    uint32_t rev=slots.revision;
+    corrupt=saved; corrupt.b[0]^=1;
+    assert(!mxps_save(&slots,0,&corrupt) && slots.revision==rev);
+    assert(!memcmp(slots.record[0].b,saved.b,MXP_BYTES));
+    matrix_bank_crcs[1]^=1;
+    assert(!mxps_save(&slots,0,&saved) && slots.revision==rev);
+    assert(mxps_rename(&slots,0,"RENAMED"));
+    assert(mxp_validate(slots.record[0].b,MXP_BYTES)==MXP_BANK_MISMATCH);
+    matrix_bank_crcs[1]^=1;
+    assert(mxps_name(&slots,0,name) && !strcmp(name,"RENAMED"));
+    assert(mxp_restore(slots.record[0].b,MXP_BYTES)==MXP_OK);
+    assert(mxp_capture(&again,"RENAMED") && !memcmp(again.b,slots.record[0].b,MXP_BYTES));
+    assert(!mxps_rename(&slots,0,"BAD\nNAME"));
+    assert(mxps_clear(&slots,0) && !mxps_used(&slots,0) && mxps_used(&slots,3));
+    assert(!mxps_clear(&slots,4) && mxps_used(&slots,3));
     assert(mxp_restore(original.b,MXP_BYTES)==MXP_OK);
+    puts("MATRIX project RAM directory: four slots, rename, failed overwrite rollback, recall and clear PASS");
     printf("MXP1: %u-byte six-track live performance, CRC, invalid fields, bank identity and atomic rejection PASS\n",(unsigned)MXP_BYTES);
 }
 

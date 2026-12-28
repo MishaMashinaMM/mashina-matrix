@@ -269,7 +269,7 @@ static uint16_t head_title(char *b)
     if (glob) {
         char nm[16];
         b[0] = 'P';
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
         int active=project_recall_slot();
         uint32_t n=active>=0?(uint32_t)active+1u:0u;
         b[1]=(char)('0'+n/10u);b[2]=(char)('0'+n%10u);b[3]=0;
@@ -1068,6 +1068,7 @@ static void sound_name(const track_t *t, char *b)
 {
     const engine_t *e = trk_engp(t);
     b[0] = 0;
+    if(!t->user && t->preset==MXP_PRESET_NONE) {str_cpy(b,"PROJECT SOUND",16);return;}
 #if MASHINA_FLAT_PROJECTS
     if(fpl_snapshot_name(t,b)){}
     else
@@ -1434,7 +1435,7 @@ static void draw_foot(void)
 #endif
     if (save_atmos_ui()) {
         const char *name = PAGES[ui.page].title;
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
         const char *group=str_eq(name,"USER")||str_eq(name,"PRESETS")?"SOUND":"PROJECT";
         const char *label=str_eq(name,"PROJECT")?"PROJECTS":name;
         const char *page=str_eq(name,"USER")?"1/4":str_eq(name,"PRESETS")?"2/4":str_eq(name,"PROJECT")?"3/4":"4/4";
@@ -1999,7 +2000,7 @@ static void draw_columns(void)
     if (cur_page()->graph == GR_SLOTS) {                 /* (0.6.12) PROJECT, SECT A-D, then LOAD and SAVE */
         uint32_t k = (uint32_t)song.g[G_SLOT] - 1u;
         int used = graph_project_used(k);
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
         val[0]=(char)('0'+(k+1u)/10u);val[1]=(char)('0'+(k+1u)%10u);val[2]=0;
         draw_column(0,"PROJECT",val,"",VAL(0u),(int32_t)k*1000/(MASHINA_PROJECT_COUNT-1u),ICON_AUTO);
         const char *nm=used?graph_project_name(k):"";
@@ -2374,7 +2375,7 @@ static void confirm_text(char *a, char *b)
         a[12] = (char)('1' + k % NTRK);
         break;
     case CF_OVR_PROJ:
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
         str_cpy(a,"OVERWRITE PROJECT 00?",24);
         a[18]=(char)('0'+(k+1u)/10u);a[19]=(char)('0'+(k+1u)%10u);
         if(!project_name(k,b)||!b[0])str_cpy(b,"REPLACE SAVED SNAPSHOT",24);
@@ -2389,7 +2390,7 @@ static void confirm_text(char *a, char *b)
         str_cpy(a, "DELETE SONG ROW?", 24);
         break;
     case CF_CLEAR_SLOT:
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
         str_cpy(a,"CLEAR PROJECT 00?",24);
         a[14]=(char)('0'+(k+1u)/10u);a[15]=(char)('0'+(k+1u)%10u);
 #else
@@ -2956,7 +2957,7 @@ static void draw_mixer_table(void)
         char vname[16];
         /* voice name: same provenance and modification mark as the header. */
         const track_t *t = &trk[i];
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
         sound_name(t,vname);
         if(!vname[0])str_cpy(vname,trk_engp(t)->name,sizeof vname);
 #else

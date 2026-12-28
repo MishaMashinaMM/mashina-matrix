@@ -61,7 +61,7 @@ static const menu_page_t MPAGE[MP_COUNT] = {   /* (a page opens on its first set
 #if MASHINA_FLAT_PROJECTS
     {"RATE", MTAB_SYSTEM, {MI_RATE_FALLBACK, MI_NONE, MI_NONE, MI_NONE}},
 #endif
-    {"SYSTEM", MTAB_SYSTEM, {MI_RESTORE, MI_CPU, MI_CLOCK, MI_ABOUT}},   /* (RESTORE LAST, CPU CORES, CPU CLOCK: at power-on) */
+    {"SYSTEM", MTAB_SYSTEM, {MI_CPU, MI_CLOCK, MI_ABOUT, MI_NONE}},   /* (RESTORE LAST, CPU CORES, CPU CLOCK: at power-on) */
 };
 static uint32_t menu_page_of(uint32_t row)             /* the page a row is on */
 {

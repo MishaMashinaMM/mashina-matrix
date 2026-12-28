@@ -382,7 +382,7 @@ static void ui_leds(void)
     c = key_leds(&br);
     g = !keys_map ? 0u : grid_on() && !ui.layer && !name_on() ? grid_glow() : 0u;   /* (key_leds: the grid's map) */
     beat = g ? grid_beats() & ~c : 0u;                  /* (the grid's empty beat starts: brighter than the glow) */
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
     if(live_recall_on && !ui.menu && !ui.confirm && !name_on()){
         keys_map=1;c=g=beat=br=0;
         for(k=0;k<MASHINA_PROJECT_COUNT;k++)
@@ -1370,7 +1370,7 @@ static void edit_param(uint32_t slot, int32_t steps)
 #endif
         return;
     }
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
     if(pg->graph==GR_SLOTS && slot<2u){
         if(slot==0u){
             song.g[G_SLOT]=(int16_t)clamp(song.g[G_SLOT]+steps,1,MASHINA_PROJECT_COUNT);
@@ -1554,8 +1554,7 @@ static void act_do(void)
         ui.act = 0;
     switch (id) {
     case G_LOAD:
-        undo_mark();                                      /* (0.6.21) UNDO: the music before the load */
-        project_load(k);
+        project_load(k); /* validates before marking undo */
         break;
     case G_SAVE:                                          /* the NAME screen writes it */
         if (transport_busy())
@@ -2376,7 +2375,7 @@ static void ui_input_frame(void)
             !ui.menu && !dlg_on() && !name_on()) {
             rec_long = 1u;
             live_recall_on ^= 1u;
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
             notes=0; /* a key held across the mode toggle is not a recall */
 #endif
             ui.rec_t0 |= 2u; /* prevent REC tap/layer action on release */
@@ -2399,7 +2398,7 @@ static void ui_input_frame(void)
             rec_long = 0u;
         }
         if (live_recall_on && !ui.menu && !dlg_on() && !name_on()) {
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
             uint32_t keys=notes & fm1_in.notes;
             for(uint32_t i=0;i<MASHINA_PROJECT_COUNT;i++)
                 if(keys & (1u<<i)){

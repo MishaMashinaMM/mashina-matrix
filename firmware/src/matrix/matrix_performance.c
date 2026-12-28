@@ -42,6 +42,7 @@ _Static_assert(NTRK==6 && MATRIX_BANK_SLOTS==8 && CM_N==32 && CM_ROW_SIZE==7 && 
 _Static_assert(MXP_TPARAM<255 && MXP_BYTES<2048,"MXP1 bounded record");
 typedef struct { uint8_t b[MXP_BYTES]; } mx_performance;
 enum { MXP_BAD=0, MXP_OK=1, MXP_BANK_MISMATCH=-1 };
+#define MXP_PRESET_NONE 255u /* UI provenance only; not serialized */
 
 static unsigned mxp_index(unsigned id)
 {
@@ -179,11 +180,8 @@ static int mxp_capture(mx_performance *p,const char *name)
 /* Only for a quiesced, stopped runtime. Future project UI must stop voices,
  * clear/rebase automation and resync panel state around this call.
  * Validation including bank identities precedes every state mutation. */
-static int mxp_restore(const void *bytes,size_t length)
+static void mxp_apply_validated(const uint8_t *b)
 {
-    int status=mxp_validate(bytes,length);
-    if(status!=MXP_OK) return status;
-    const uint8_t *b=bytes;
     song.sel=b[MXP_SEL]; trk_live=b[MXP_TRACKS]; song.octave=(int8_t)(b[MXP_OCT]-3);
     fx_quality_unpack(b[MXP_FXQ]); global_eq_on=b[MXP_EQ];
     for(unsigned i=0;i<3;++i) global_eq_gain[i]=(int16_t)(b[MXP_EQ+1+i]-15);
@@ -206,5 +204,11 @@ static int mxp_restore(const void *bytes,size_t length)
         w[0]=r[0]; w[1]=r[1]; w[2]=ENGI_MATRIX; w[3]=mxp_track_ids[r[2]];
         w[4]=r[3]; w[5]=r[4]; w[6]=r[5];
     }
-    return MXP_OK;
+}
+/* For callers already in a stopped/quiesced context. */
+static int mxp_restore(const void *bytes,size_t length)
+{
+    int status=mxp_validate(bytes,length);
+    if(status==MXP_OK) mxp_apply_validated(bytes);
+    return status;
 }

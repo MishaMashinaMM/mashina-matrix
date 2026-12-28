@@ -116,7 +116,7 @@ static void name_open(uint32_t kind, uint32_t slot)
         else
             str_cpy(b, nm.ph, sizeof b);
     } else {
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
         str_cpy(nm.ph,"PROJECT 00",sizeof nm.ph);
         nm.ph[8]=(char)('0'+(slot+1u)/10u);nm.ph[9]=(char)('0'+(slot+1u)%10u);
 #else

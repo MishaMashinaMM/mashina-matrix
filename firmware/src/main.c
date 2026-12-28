@@ -470,8 +470,6 @@ static void fm1_main(void)
             persist_boot_hold=0;
         settings_poll();                              /* queued settings save: only while stopped */
         autosave_poll();                              /* (1.2) the music, stopped and idle: project.c */
-        mutate_poll();                                /* (JIANT 0.6.43) MUTATE on the bar: project.c */
-        song_poll();                                  /* the song: the next section staged, the music back after it */
         felucca_dbg.stage = 2;
         ui_leds();
         ui_draw();

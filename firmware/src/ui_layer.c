@@ -62,7 +62,7 @@ static const layer_t LAYERS[LAYER_N] = {
                                                                      * tracks cleared, shown: it was nowhere) */
     {B_REC, LK_SET, FAM_HOME, "[REC] SET", {{KC_KEYS, "RECORDING"}, {KC_REC, "DONE"}, {0, 0}}},
 #if FELUCCA_NO_SEQUENCER
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
     {B_SAVE, LK_SET, FAM_HOME, "[SAVE] PROJECT", {{KC_KEYS, "NAME"}, {KC_OCTUP, "STORE"}, {KC_OCTDN, "RECALL"}}},
 #else
     {B_SAVE, LK_SET, FAM_HOME, "[SAVE] SECTIONS", {{KC_KEYS, "RECALL"}, {KC_OCTUP, "STORE"}, {KC_OCTDN, "RECALL"}}},
@@ -430,7 +430,7 @@ static void song_key(uint32_t p)
     uint32_t k;
 #endif
 #if FELUCCA_NO_SEQUENCER
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
     if(p==SK_NAME && !ui.home && (cur_page()->graph==GR_USER || cur_page()->graph==GR_SLOTS))name_rename();
     return;
 #endif
@@ -601,11 +601,6 @@ static void layer_key(uint32_t l, uint32_t k)
             dx_mute_set(0);
         } else if (p == GLO_TAP) {
             glo_tap();
-        } else if (p == GLO_FRZ) {
-            mut_freeze = (uint8_t)!mut_freeze;
-            ui_message(mut_freeze ? "MUTATE FROZEN" : "MUTATE FREE");
-        } else if (p == GLO_RVA) {
-            mut_revert_ui(1);
         } else if (p == GLO_UNDO) {
             if (chain_busy())
                 ui_message("STOP TO EDIT");
@@ -678,6 +673,7 @@ static void pm_off(void)
 }
 static void pm_knob(uint32_t k, int32_t s)
 {
+    if(k==0u || k==2u) return; /* retired sequencer macros */
     if (s < 0) {
         if ((pm_neg = (uint8_t)(pm_neg - s)) >= 2u)
             pm_off();
@@ -732,7 +728,7 @@ static void layer_knob(uint32_t k, int32_t s)
                              TP[P_LEVEL].max);
         knob_cap(t, P_LEVEL);
     } else if (l == LAYER_SAVE) {                       /* KNOB 1: the song (in when SAVE lets go); 2..4: none */
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
         if(k==0u)song.g[G_SLOT]=(int16_t)clamp(song.g[G_SLOT]+s,1,MASHINA_PROJECT_COUNT);
 #else
         if (k == 0u)
@@ -797,7 +793,7 @@ static uint32_t layer_oct(uint32_t pressed, uint32_t oct)
         pm_off();
         ui_message("FX ALL OFF");
     }
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
     if(lys.l==LAYER_SAVE && (mine&2u)){
         uint32_t slot=(uint32_t)song.g[G_SLOT]-1u;
         if(transport_busy())ui_message("STOP TO SAVE");
@@ -846,9 +842,9 @@ static uint32_t layer_leds(uint32_t *br)
             on = b ? (p < NTRK && glo_sounding(p)) || (p >= NTRK && p < NTRK + 4u && !((dx_mute >> (p - NTRK)) & 1u))
                    : p < NTRK && ((lys.solo >> k) & 1u);      /* (a group sounding: lit) */
             can = !b && ((p < NTRK && p < trk_live) || p == GLO_ALL || (p == GLO_TAP && !song.g[G_CLOCK]) ||
-                         (p == GLO_UNDO && undo_ok) || p == GLO_FRZ || (p == GLO_RVA && mut_back_ok()));
+                         (p == GLO_UNDO && undo_ok));
                                                         /* (the keys that do something breathe: not an asleep track's) */
-            on |= !b && p == GLO_FRZ && mut_freeze;      /* (0.6.43: FREEZE on: lit) */
+
         } else if (l == LAYER_SCL) {                    /* the root lit, the scale's notes breathe */
             e = (k + 5u + 12u - root) % 12u;
             on = e == 0u;
@@ -973,10 +969,8 @@ static uint32_t ly_keyname(uint32_t l, int blk, uint32_t p, char *nm)
             nm[6] = (char)('1' + p);
             return (perf_solo >> p) & 1u ? LS_HELD : p >= trk_live ? LS_DIM : LS_OFF;
         }
-        str_cpy(nm, p == GLO_ALL ? "UNMUTE" : p == GLO_TAP ? "TAP" : p == GLO_UNDO ? "UNDO" : p == GLO_FRZ ? "FREEZE" :
-                    p == GLO_RVA ? "REVERT ALL" : "", 12);
-        return p == GLO_TAP && song.g[G_CLOCK] ? LS_DIM : p == GLO_UNDO && !undo_ok ? LS_DIM : p == GLO_FRZ && mut_freeze ? LS_HELD :
-               p == GLO_RVA && !mut_back_ok() ? LS_DIM : LS_OFF;
+        str_cpy(nm, p == GLO_ALL ? "UNMUTE" : p == GLO_TAP ? "TAP" : p == GLO_UNDO ? "UNDO" : "", 12);
+        return p == GLO_TAP && song.g[G_CLOCK] ? LS_DIM : p == GLO_UNDO && !undo_ok ? LS_DIM : (p == GLO_FRZ || p == GLO_RVA) ? LS_DIM : LS_OFF;
     }
     if (l == LAYER_SCL) {                               /* every key its note: the root lit, the scale's plain, the rest dim */
         static const uint8_t WN[16] = {5, 7, 9, 11, 0, 2, 4, 5, 7, 9, 11, 0, 2, 4, 5, 7};
@@ -1034,7 +1028,7 @@ static uint32_t ly_keyname(uint32_t l, int blk, uint32_t p, char *nm)
     if (l == LAYER_SAVE) {
         if (blk)
             return LS_OFF;
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
         if(p==SK_NAME){str_cpy(nm,"NAME",12);return LS_OFF;}
         return LS_DIM;
 #endif
@@ -1124,9 +1118,10 @@ static void layer_cards(uint32_t l)
     } else if (l == LAYER_FX) {                         /* (0.9.14) STEPS TRANSPOSE MUTATE FILTER: OFF dim at the left */
         static const char *const ST[5] = {"OFF", "1/2", "1/4", "1/8", "1 STEP"};
         static const char *const TR[8] = {"OFF", "+2ND", "+3RD", "+4TH", "+5TH", "+6TH", "+OCT", "-OCT"};
-        static const char *const NM[4] = {"STEPS", "TRANSP", "MUTATE", "FILTER"};
+        static const char *const NM[4] = {"-", "TRANSP", "-", "FILTER"};
         static const uint8_t IC[4] = {ICON_LENGTH, ICON_TRANSPOSE, ICON_MIX, ICON_CUTOFF};
         for (c = 0; c < 4u; c++) {
+            if(c==0u || c==2u) {draw_column(c,"","","",T_DIM,-1,ICON_NONE);continue;}
             uint32_t m = perf_m[c];
             fmt_int(val, (int32_t)m);
             draw_column(c, NM[c], !c ? ST[(m + 2u) / 3u] : c == 1u ? TR[pm_trn()] : m ? val : "OFF",
@@ -1140,7 +1135,7 @@ static void layer_cards(uint32_t l)
                         trk_icon(t, 1));
         }
     } else if (l == LAYER_SAVE) {                       /* the section, LOOP / SONG, SONG REC, the song row */
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
         uint32_t n=(uint32_t)song.g[G_SLOT];
         fmt_int(val,n);draw_column(0,"PROJECT",val,"",VAL(0u),(n-1u)*1000u/(MASHINA_PROJECT_COUNT-1u),ICON_AUTO);
         draw_column(1,"NAME","","",T_DIM,-1,ICON_NONE);
@@ -1286,7 +1281,6 @@ static void layer_state(uint32_t l)
         for (k = 0; glo_drums() && k < 4u; k++)
             lst_chip(GLO_GROUP[k], (dx_mute >> k) & 1u ? "MUTE" : "ON", !((dx_mute >> k) & 1u));
         lst_chip("UNDO", undo_ok ? "READY" : "-", undo_ok);
-        lst_chip("MUTATE", mut_freeze ? "FROZEN" : "FREE", mut_freeze);
     } else if (l == LAYER_MACRO) {                      /* the latch, each macro's routes */
         lst_chip("LATCH", mac_latch ? "ON" : "OFF", mac_latch);
         for (k = 0; k < 4u; k++) {
@@ -1299,7 +1293,7 @@ static void layer_state(uint32_t l)
         lst_chip("ARMED", b, (song.rec >> song.sel) & 1u);
         lst_chip(b, rec_clearable() ? "SEQUENCE" : "EMPTY", rec_clearable());
      } else if (l == LAYER_SAVE) {
-#if MASHINA_FLAT_PROJECTS
+#if MASHINA_MATRIX_DEV
         fmt_int(v,song.g[G_SLOT]);lst_chip("PROJECT",v,1);
         lst_chip("STORE","OCT+",1);lst_chip("RECALL","OCT-",1);
 #else

@@ -181,6 +181,7 @@
 #include "song_chain.c"
 #include "seq.c"
 #include "matrix/matrix_performance.c"
+#include "matrix/matrix_project_slots.c"
 #include "audio.c"
 
 /* -------------------------------------------------------------- UI --- */
