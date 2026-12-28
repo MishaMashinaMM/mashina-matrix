@@ -81,7 +81,8 @@ static int mxp_name_valid(const uint8_t *s)
 }
 /* Structural/semantic validation first, before comparing resident banks.
  * Exact size, CRC, ranges, all reserved/unused bytes canonical. */
-static int mxp_validate(const void *bytes,size_t length)
+static int mxp_validate_with(const void *bytes,size_t length,
+                             const uint32_t *sizes,const uint32_t *crcs)
 {
     if (!bytes || length!=MXP_BYTES) return MXP_BAD;
     const uint8_t *b=bytes;
@@ -125,13 +126,17 @@ static int mxp_validate(const void *bytes,size_t length)
         } else {
             if((!size && crc) || (size && (size<MX_HEADER_BYTES ||
                size>MX_HEADER_BYTES+MX_MAX_PAYLOAD))) return MXP_BAD;
-            if(size!=matrix_bank_sizes[k] || crc!=matrix_bank_crcs[k]) mismatch=1;
+            if(size!=sizes[k] || crc!=crcs[k]) mismatch=1;
         }
     }
     return mismatch ? MXP_BANK_MISMATCH : MXP_OK;
 }
 /* Main-loop snapshot of actual knob/base values, not a factory preset ID.
  * No hardware writes. The output is invalidated on any rejected input. */
+static int mxp_validate(const void *bytes,size_t length)
+{
+    return mxp_validate_with(bytes,length,matrix_bank_sizes,matrix_bank_crcs);
+}
 static int mxp_capture(mx_performance *p,const char *name)
 {
     uint8_t *b=p->b;

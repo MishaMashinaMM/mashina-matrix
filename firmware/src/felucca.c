@@ -186,6 +186,7 @@
 #include "matrix/matrix_project_slots.c"
 #include "matrix/matrix_sound.c"
 #include "matrix/matrix_motion_preset.c"
+#include "matrix/matrix_archive.c"
 #include "audio.c"
 
 /* -------------------------------------------------------------- UI --- */

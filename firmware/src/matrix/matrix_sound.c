@@ -28,7 +28,8 @@ static void mxs_seal(mx_sound *p)
 {
     mxp_put32(p->b+MXS_CRC,~mx_crc_update(0xffffffffu,p->b,MXS_CRC));
 }
-static int mxs_validate(const void *bytes,size_t length)
+static int mxs_validate_with(const void *bytes,size_t length,
+                             const uint32_t *sizes,const uint32_t *crcs)
 {
     if(!bytes || length!=MXS_BYTES) return MXP_BAD;
     const uint8_t *b=bytes;
@@ -45,9 +46,13 @@ static int mxs_validate(const void *bytes,size_t length)
         if(slot>=MATRIX_BANK_SLOTS || (!size && crc) ||
            (size && (size<MX_HEADER_BYTES || size>MX_HEADER_BYTES+MX_MAX_PAYLOAD))) return MXP_BAD;
         if(i && slot==b[MXS_PARAM] && memcmp(r,b+MXS_BANKS,8)) return MXP_BAD;
-        if(size!=matrix_bank_sizes[slot] || crc!=matrix_bank_crcs[slot]) mismatch=1;
+        if(size!=sizes[slot] || crc!=crcs[slot]) mismatch=1;
     }
     return mismatch?MXP_BANK_MISMATCH:MXP_OK;
+}
+static int mxs_validate(const void *bytes,size_t length)
+{
+    return mxs_validate_with(bytes,length,matrix_bank_sizes,matrix_bank_crcs);
 }
 static int mxs_capture(mx_sound *p,track_t *t,const char *name)
 {

@@ -157,6 +157,140 @@ static probe_result voice_probe(track_t *t, int cut,unsigned ax,unsigned bx,
 }
 
 /* Motion is a layer independent of bank allocation and audio oscillator phase. */
+typedef struct { uint8_t *data; uint32_t cap, size, fail; } archive_output;
+static int archive_write(void *ctx,uint32_t off,const uint8_t *p,uint32_t n)
+{
+    archive_output *o=ctx;
+    if(off!=o->size || off>o->cap || n>o->cap-off || (o->fail && off+n>o->fail)) return -1;
+    memcpy(o->data+off,p,n); o->size+=n; return 0;
+}
+static void archive_reseal(archive_output *o)
+{
+    mxp_put32(o->data+o->size-4,~mx_crc_update(UINT32_MAX,o->data,o->size-4));
+}
+static void test_portable_archives(void)
+{
+    mx_performance original,perf,got;
+    assert(mxp_capture(&original,"ORIGINAL"));
+    mx_bank saved[8];uint32_t sizes[8],crcs[8];
+    memcpy(saved,matrix_banks,sizeof saved);
+    memcpy(sizes,matrix_bank_sizes,sizeof sizes);memcpy(crcs,matrix_bank_crcs,sizeof crcs);
+    /* Same bytes in two logical slots, plus explicit silence. */
+    matrix_banks[3]=saved[0];matrix_bank_sizes[3]=sizes[0];matrix_bank_crcs[3]=crcs[0];
+    track_t *t=&trk[0];mx_sound sounds[3],sound;
+    t->p[P_E0]=0;t->p[P_E1]=3;t->p[P_MX_A_PATH]=MX_PATH_ORBIT;
+    assert(mxs_capture(&sounds[0],t,"DUAL SAME"));
+    t->p[P_E0]=1;t->p[P_E1]=0;t->p[P_MX_B_PATH]=MX_PATH_WANDER;
+    assert(mxs_capture(&sounds[1],t,"OTHER"));
+    t->p[P_E0]=7;t->p[P_E1]=1;
+    assert(mxs_capture(&sounds[2],t,"SILENT A"));
+    assert(mxp_capture(&perf,"PORTABLE"));
+    static mxp_slots stored_projects;static mxs_directory stored_sounds;
+    unsigned protected_mask=0;
+    assert(mxps_save(&stored_projects,0,&perf));
+    assert(mxs_save(&stored_sounds,31,&sounds[2]));
+    assert(mxa_protected_empty(&original,&stored_projects,&stored_sounds,&protected_mask)==MXA_OK);
+    assert(protected_mask&(1u<<7)); /* intentionally empty references survive other imports */
+    archive_output o={malloc(8u*(MX_HEADER_BYTES+MX_MAX_PAYLOAD)+8192u),
+                      8u*(MX_HEADER_BYTES+MX_MAX_PAYLOAD)+8192u,0,0};
+    assert(o.data);
+    mxa_info a; mxa_plan plan;
+    assert(mxa_export(MXA_SOUND,sounds,1,archive_write,&o)==MXA_OK);
+    assert(o.size==MXA_HEADER+MXS_BYTES+sizes[0]+4); /* dedup even across local slots */
+    test_bytes bytes={o.data,o.size};mx_source src=bytes_source(&bytes);
+    assert(mxa_open(&src,&a)==MXA_OK && a.banks==1 && a.count==1);
+    assert(mxa_plan_import(&src,&a,0,NOR_ARENA,&plan)==MXA_OK && !plan.incoming[0]);
+    assert(mxa_record(&src,&a,&plan,0,&sound,sizeof sound)==MXA_OK);
+    assert(sound.b[MXS_PARAM]==0 && sound.b[MXS_PARAM+1]==0);
+    assert(mxs_validate(sound.b,MXS_BYTES)==MXP_OK);
+
+    o.size=0;
+    assert(mxa_export(MXA_PERFORMANCE,&perf,1,archive_write,&o)==MXA_OK);
+    bytes.size=src.size=o.size;
+    assert(mxa_open(&src,&a)==MXA_OK && a.kind==MXA_PERFORMANCE);
+    assert(mxa_plan_import(&src,&a,0,NOR_ARENA,&plan)==MXA_OK);
+    assert(mxa_record(&src,&a,&plan,0,&got,sizeof got)==MXA_OK);
+    assert(mxp_validate(got.b,MXP_BYTES)==MXP_OK);
+    uint8_t expected_map[8]={0,1,2,0,4,5,6,4};
+    mxa_remap(MXA_PERFORMANCE,perf.b,expected_map);
+    assert(!memcmp(got.b,perf.b,MXP_BYTES));
+
+    o.size=0;o.fail=100;
+    assert(mxa_export(MXA_COLLECTION,sounds,3,archive_write,&o)==MXA_IO);
+    o.size=0;o.fail=0;
+    mx_sound bad=sounds[0];bad.b[MXS_CRC]^=1;
+    assert(mxa_export(MXA_SOUND,&bad,1,archive_write,&o)==MXA_BAD && !o.size);
+    assert(mxa_export(MXA_COLLECTION,sounds,3,archive_write,&o)==MXA_OK);
+    bytes.size=src.size=o.size;
+    assert(mxa_open(&src,&a)==MXA_OK && a.banks==3 && a.count==3);
+    assert(o.size==MXA_HEADER+3*MXS_BYTES+sizes[0]+sizes[1]+4);
+    uint32_t corrupt[]={0,4,8,11,16,MXA_HEADER,MXA_HEADER+MXS_PARAM,
+                        a.offsets[0]+17,o.size-1};
+    for(unsigned i=0;i<NELEM(corrupt);++i) {
+        unsigned k=corrupt[i];o.data[k]^=1;
+        assert(mxa_open(&src,&a)==MXA_BAD);o.data[k]^=1;
+    }
+    assert(mxa_open(&src,&a)==MXA_OK);
+    /* Even a valid outer CRC cannot disguise malformed nested content. */
+    o.data[a.offsets[0]+20]^=1;archive_reseal(&o);
+    assert(mxa_open(&src,&a)==MXA_BAD);
+    /* restore exact original archive */
+    o.size=0;assert(mxa_export(MXA_COLLECTION,sounds,3,archive_write,&o)==MXA_OK);
+    bytes.size=src.size=o.size;
+    assert(mxa_open(&src,&a)==MXA_OK);
+    src.size--;assert(mxa_open(&src,&a)==MXA_BAD);src.size++;
+    assert(mxa_open(&src,&a)==MXA_OK);
+
+    /* Different destination: populated unrelated bank, one matching bank
+       at a different slot, two protected empty slots, one missing bank. */
+    memset(matrix_banks,0,sizeof matrix_banks);
+    memset(matrix_bank_sizes,0,sizeof matrix_bank_sizes);memset(matrix_bank_crcs,0,sizeof matrix_bank_crcs);
+    matrix_banks[4]=saved[0];matrix_bank_sizes[4]=sizes[0];matrix_bank_crcs[4]=crcs[0];
+    matrix_banks[1]=saved[2];matrix_bank_sizes[1]=sizes[2];matrix_bank_crcs[1]=crcs[2];
+    assert(mxa_plan_import(&src,&a,129u,8192,&plan)==MXA_FULL);
+    assert(mxa_plan_import(&src,&a,255u,NOR_ARENA,&plan)==MXA_FULL);
+    assert(mxa_plan_import(&src,&a,129u,NOR_ARENA,&plan)==MXA_OK);
+    assert(plan.slot[0]==4 && plan.slot[1]==2 && plan.slot[2]==0 && plan.incoming[2]==2);
+    assert(plan.sizes[1]==sizes[2] && plan.crcs[1]==crcs[2] && !plan.sizes[7]);
+    assert(mxa_record(&src,&a,&plan,1,&sound,sizeof sound)==MXA_OK);
+    assert(sound.b[MXS_PARAM]==2 && sound.b[MXS_PARAM+1]==4);
+    assert(mxs_validate(sound.b,MXS_BYTES)==MXP_BANK_MISMATCH);
+    /* Use the existing atomic store with real archive slices as sources.
+       This is simulated NOR only, not a hardware adapter. */
+    static test_nor destination;nor_init(&destination);
+    mx_storage store=nor_storage(&destination); mx_snapshot snap;
+    mx_source set[8]={{0}};test_bytes retained[8];mxa_slice slices[8];
+    for(unsigned j=0;j<8;++j) if(plan.sizes[j]) {
+        if(plan.incoming[j]) {
+            assert(mxa_bank_source(&src,&a,&plan,j,&slices[j],&set[j])==MXA_OK);
+        } else {
+            retained[j]=(test_bytes){mxa_resident(j),plan.sizes[j]};
+            set[j]=bytes_source(&retained[j]);
+        }
+    }
+    /* Another valid MTR1 of identical size must not pass the planned
+       identity guard, even before the first erase of a new NOR generation. */
+    assert(sizes[2]==a.sizes[1]);
+    memcpy(o.data+a.offsets[1],saved[2].payload-MX_HEADER_BYTES,sizes[2]);
+    assert(mx_store_replace(&store,set,&snap)!=MX_STORE_OK && !destination.ops);
+    memcpy(o.data+a.offsets[1],saved[1].payload-MX_HEADER_BYTES,sizes[1]);
+    assert(mx_store_replace(&store,set,&snap)==MX_STORE_OK);
+    for(unsigned j=0;j<8;++j) if(plan.sizes[j]) {
+        uint32_t n=0;const uint8_t *p=mx_store_view(&store,&snap,j,&n);
+        assert(n==plan.sizes[j] && mx_bank_open(&matrix_banks[j],p,n));
+        matrix_bank_sizes[j]=n;matrix_bank_crcs[j]=~mx_crc_update(UINT32_MAX,p,n);
+    }
+    assert(mxs_validate(sound.b,MXS_BYTES)==MXP_OK);
+    assert(mxa_record(&src,&a,&plan,2,&sound,sizeof sound)==MXA_OK);
+    assert(sound.b[MXS_PARAM]==0 && !matrix_bank_sizes[0]);
+    assert(mxs_validate(sound.b,MXS_BYTES)==MXP_OK);
+    /* No original firmware state or backing resident bytes were mutated. */
+    memcpy(matrix_banks,saved,sizeof saved);memcpy(matrix_bank_sizes,sizes,sizeof sizes);
+    memcpy(matrix_bank_crcs,crcs,sizeof crcs);
+    assert(mxp_restore(original.b,MXP_BYTES)==MXP_OK);
+    free(o.data);
+    puts("MXA1: portable sound, collection, performance; bank dedup, remap, silence, capacity, corruption and simulated NOR import PASS");
+}
 static void test_matrix_motion(void)
 {
     mx_performance original;
@@ -570,6 +704,7 @@ int main(int argc,char **argv)
     for(unsigned i=0;i<NPART;++i) set_matrix(&trk[i],i%NELEM(MATRIX_PRESETS));
     test_performance();
     test_sounds();
+    test_portable_archives();
     test_matrix_motion();
     test_matrix_randomization();
     test_note_delay();

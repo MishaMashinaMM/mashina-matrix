@@ -77,7 +77,6 @@ performance (.MXP) as a separate live six-track snapshot. Portable sounds
 and collections must carry the required bank contents and deduplicate
 identical banks in the container, rather than depend on a particular slot
 number. One bank may be referenced by many tracks/sounds without copied
-waveforms. The formats for portable containers and actual device layout
-are not yet defined; the existing safe resident store and hardware gates
+waveforms. The MXA1 portable sound/collection/performance format is defined and native-tested in [MATRIX-ARCHIVE.md](MATRIX-ARCHIVE.md); complete device backup and actual physical layout remain pending; the existing safe resident store and hardware gates
 remain mandatory. Custom point-path creation/recording and a bank/motion
 studio follow the built-in motion preview.
