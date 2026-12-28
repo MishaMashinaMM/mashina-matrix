@@ -15,6 +15,12 @@
 #if MASHINA_MATRIX_WRITE_PROBE && !MASHINA_MATRIX_READ_PROBE
 #error "MATRIX write probe requires read-only probe"
 #endif
+#ifndef MASHINA_MATRIX_PERSIST_PREVIEW
+#define MASHINA_MATRIX_PERSIST_PREVIEW 0
+#endif
+#if MASHINA_MATRIX_PERSIST_PREVIEW && (!MASHINA_MATRIX_READ_PROBE || MASHINA_MATRIX_WRITE_PROBE)
+#error "MATRIX persistence preview requires read probe only"
+#endif
 #ifndef FELUCCA_FLASH
 #define FELUCCA_FLASH 0          /* MATRIX has no verified target storage layout yet */
 #endif
@@ -234,6 +240,9 @@
 #endif
 #include "project.c"
 #include "matrix/matrix_backup_runtime.c"
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+#include "matrix/matrix_persist_runtime.c"
+#endif
 #if FELUCCA_OTA
 #include "ota.c"
 #include "ota_hw.c"

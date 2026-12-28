@@ -293,6 +293,9 @@ static int32_t menu_document(int32_t y, int draw)
             str_cpy(b+str_len(b),n,12);y=menu_text(b,y,T_TEXT,draw);
         }
         y=menu_text("FACTORY BANKS ONLY. NO SAVES.",y,T_MID,draw);
+#elif MASHINA_MATRIX_PERSIST_PREVIEW
+        y=menu_text(matrix_resident_loaded?"RESIDENT DATA LOADED":"FACTORY DATA ACTIVE",y,T_THEME,draw);
+        y=menu_text("HOLD HOME+SAVE: SAVE ALL",y,T_MID,draw);
 #else
         y=menu_text("FACTORY BANKS ONLY. NO WRITES.",y,T_MID,draw);
 #endif

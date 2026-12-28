@@ -1,0 +1,93 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Private old-chip persistence coordinator. Boot-only binding, terminal
+ * confirmed saves (no audio/core/USB restart or stale mapped views).
+ */
+#include "fm1_matrix_persist.h"
+static unsigned matrix_resident_staged;
+static const uint8_t *mps_map(void *ctx,uint32_t off,uint32_t n)
+{
+    (void)ctx;uint32_t p;
+    return mxl_translate(MXL_MAP,off,n,&p)?fm1_xip_ptr(p):0;
+}
+static int mps_compare(uint32_t off,uint32_t n,const uint8_t *data)
+{
+    uint8_t raw[32],mapped[32];uint32_t p;
+    if(!mxl_translate(MXL_READ,off,n,&p))return -1;
+    for(uint32_t i=0;i<n;i+=sizeof raw) {
+        uint32_t k=n-i;if(k>sizeof raw)k=sizeof raw;
+        if(matrix_probe_raw(0,p+i,raw,k) ||
+           matrix_probe_map(0,p+i,mapped,k))return -1;
+        for(unsigned j=0;j<k;++j) {
+            uint8_t expected=data?data[i+j]:255u;
+            if(raw[j]!=expected || mapped[j]!=expected)return -1;
+        }
+    }
+    return 0;
+}
+static int mps_erase(void *ctx,uint32_t off)
+{
+    (void)ctx;fm1_wdt_feed();
+    if(!mfg_range(mps_mode,MXL_ERASE,off,MXL_SECTOR) ||
+       mps_mutate(MXL_ERASE,off,MXL_SECTOR,&matrix_probe_diag) ||
+       mps_compare(off,MXL_SECTOR,0)) {mps_mode=MFG_CLOSED;return -1;}
+    return 0;
+}
+static int mps_program(void *ctx,uint32_t off,const uint8_t *src,uint32_t n)
+{
+    (void)ctx;fm1_wdt_feed();
+    if(!src || !mfg_range(mps_mode,MXL_PROGRAM,off,n)) {mps_mode=MFG_CLOSED;return -1;}
+    memcpy(mps_page,src,n);
+    if(mps_mutate(MXL_PROGRAM,off,n,&matrix_probe_diag) ||
+       mps_compare(off,n,mps_page)) {mps_mode=MFG_CLOSED;return -1;}
+    return 0;
+}
+static const mxn_storage mps_store={.read=matrix_probe_store_read,.erase=mps_erase,
+    .program=mps_program,.map=mps_map,.region_bytes=MXL_END-MXL_BEGIN};
+static int mps_read_proven(void)
+{
+    return matrix_probe_result.status==MXQ_MATCH && matrix_probe_result.jedec==MXL_OLD_JEDEC &&
+        matrix_probe_result.checked==2u*MXQ_SAMPLE*((MXL_END-MXL_BEGIN)/MXL_SECTOR);
+}
+static int mps_stage_boot(void)
+{
+    mx_restore_workspace *w=&matrix_restore_workspace;
+    if(!mps_read_proven() || matrix_probe_result.store!=MX_STORE_OK ||
+       mxn_stage(&mps_store,&w->info,&w->state,w->banks)!=MXA_OK)return 0;
+    if(!matrix_bind_banks(w->banks,MXA_MAX_BANKS))return 0;
+    matrix_resident_staged=1;
+    return 1;
+}
+static int mps_publish_boot(void)
+{
+    mx_restore_workspace *w=&matrix_restore_workspace;
+    if(!matrix_resident_staged)return 0;
+    matrix_resident_staged=0;
+    if(mxb_publish_runtime(&w->state,&w->info)!=MXA_OK)return -1;
+    matrix_resident_loaded=1;return 1;
+}
+/* Explicit local confirmation, audio/USB/IRQ/core shutdown and fresh
+ * physical probe are performed by the main-loop terminal save coordinator.
+ * Initial save has only factory sources; subsequent saves preserve all
+ * resident bank extents and may mutate metadata only. */
+static mx_status mps_save_confirmed(void)
+{
+    mx_restore_workspace *w=&matrix_restore_workspace;
+    mps_mode=MFG_CLOSED;
+    if(!mps_read_proven())return MX_STORE_INVALID;
+    unsigned mode=matrix_resident_loaded?MFG_METADATA:MFG_INIT;
+    if(mode==MFG_METADATA && matrix_probe_result.store!=MX_STORE_OK)return MX_STORE_INVALID;
+    if(mode==MFG_INIT && matrix_probe_result.store!=MX_STORE_EMPTY &&
+       matrix_probe_result.store!=MX_STORE_CORRUPT)return MX_STORE_INVALID;
+    if(mode==MFG_INIT)for(unsigned i=0;i<MXA_MAX_BANKS;++i)if(mxa_resident(i)) {
+        const uint8_t *p=mxa_resident(i);
+        if(p!=matrix_factory_additive && p!=matrix_factory_fm && p!=matrix_factory_formant)
+            return MX_STORE_INVALID;
+    }
+    if(mxb_prepare_runtime(&w->state.live,&w->state.device,&w->stream)!=MXA_OK)return MX_STORE_INVALID;
+    mx_source src=mxb_stream_source(&w->stream);mxn_reader out;
+    mps_mode=mode;
+    mx_status st=mxn_replace(&mps_store,&src,
+        mode==MFG_METADATA?MXN_SAVE_METADATA:MXN_RESTORE_CONFIRMED,&out);
+    mps_mode=MFG_CLOSED;
+    return st;
+}

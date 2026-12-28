@@ -284,6 +284,81 @@ static void matrix_write_boot(void)
 }
 #endif
 
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+/* Cancellation leaves normal operation intact. After confirmation the
+ * session is terminal: no audio, MIDI or USB restarts with old bank views. */
+static void mps_save_dialog(void)
+{
+    scr_wake_now();
+    lcd_fill(0,0,240,240,T_BG);
+    draw_text_line(0,12,240,&AF_M,matrix_resident_loaded?"SAVE ALL":"INIT + SAVE ALL",T_THEME,T_BG,1);
+    draw_text_line(0,44,240,&AF_S,"OVERWRITES USER DATA",T_TEXT,T_BG,1);
+    draw_text_line(0,66,240,&AF_S,"BACK UP FIRST",T_TEXT,T_BG,1);
+    draw_text_line(0,92,240,&AF_S,"RELEASE ALL BUTTONS",T_TEXT,T_BG,1);
+    draw_text_line(0,114,240,&AF_S,"HOLD PLAY 2 SEC",T_TEXT,T_BG,1);
+    draw_text_line(0,140,240,&AF_S,"POWER CYCLE AFTER SAVE",T_TEXT,T_BG,1);
+    draw_text_line(0,164,240,&AF_S,"OCT- CANCEL / 15 SEC",T_TEXT,T_BG,1);
+    lcd_sync();
+    uint32_t start=fm1_ticks(),play=1u<<panel.btn[B_PLAY];mxw_consent consent={0};
+    for(unsigned i=0;i<15000u && (uint32_t)(fm1_ticks()-start)<360000000u;++i) {
+        fm1_wdt_feed();
+        if(fm1_in.buttons&(1u<<panel.btn[B_OCTDN]))break;
+        if(mxw_confirm(&consent,fm1_in.buttons,fm1_in.notes,play,fm1_ticks())) {
+            /* No mutable bank view may be used by another execution context
+             * during flash-off. Shut down all streaming sources first. */
+            fm1_irq_off();fm1_audio_stop();
+#if FELUCCA_DUAL_CORE
+            fm1_mc_park();fm1_mc_hold();
+#else
+            fm1_core1_stop();
+#endif
+            usb_detach();
+#if FELUCCA_UART
+            fm1_uart1_midi_stop();
+#endif
+            lcd_fill(0,0,240,240,T_BG);
+            draw_text_line(0,92,240,&AF_M,"SAVING MATRIX",T_THEME,T_BG,1);
+            draw_text_line(0,124,240,&AF_S,"DO NOT POWER OFF",T_TEXT,T_BG,1);
+            lcd_sync();
+            felucca_dbg.stage=0xE6u;
+            bootguard.pending=1; /* watchdog fail-stop must be a recovery boot */
+            matrix_probe_boot(); /* fresh descriptor/chip/read proof */
+            mx_status result=mps_save_confirmed();
+            felucca_dbg.stage=0;
+            bootguard.pending=0; /* completed terminal operation; power cycle expected */
+            lcd_fill(0,0,240,240,T_BG);
+            draw_text_line(0,72,240,&AF_M,result==MX_STORE_OK?"SAVE PASS":"SAVE FAILED",T_THEME,T_BG,1);
+            if(result!=MX_STORE_OK) {
+                char msg[32],num[12];
+                str_cpy(msg,"STORE ",sizeof msg);fmt_int(num,(int32_t)result);
+                str_cpy(msg+str_len(msg),num,12);
+                str_cpy(msg+str_len(msg)," HAL ",6);
+                fmt_int(num,(int32_t)matrix_probe_diag.reason);
+                str_cpy(msg+str_len(msg),num,12);
+                draw_text_line(0,100,240,&AF_S,msg,T_TEXT,T_BG,1);
+            }
+            draw_text_line(0,136,240,&AF_S,"POWER CYCLE FM1",T_TEXT,T_BG,1);
+            lcd_sync();
+            /* Explicitly require power cycle; no stale mapped views used. */
+            for(;;)fm1_wdt_feed();
+        }
+        fm1_delay_ms(2);
+    }
+    lcd_fill(0,0,240,240,T_BG);ui.force=1;ui_message("SAVE CANCELLED");
+}
+static int mps_save_poll(void)
+{
+    static uint8_t holding;
+    static uint32_t start;
+    uint32_t chord=(1u<<panel.btn[B_HOME])|(1u<<panel.btn[B_SAVE]);
+    if(bootguard.failed || (fm1_boot.p3_rst&4u) || !mps_read_proven() ||
+       fm1_in.buttons!=chord || fm1_in.notes) {holding=0;return 0;}
+    if(!holding) {holding=1;start=fm1_ticks();}
+    if((uint32_t)(fm1_ticks()-start)>=48000000u) {holding=0;mps_save_dialog();}
+    return 1;
+}
+#endif
+
 static void fm1_main(void)
 {
     uint32_t ms, said, ui_ready_ms;
@@ -341,11 +416,27 @@ static void fm1_main(void)
     panel_init();
     /* Verify the immutable embedded banks before any audio access. A failed
      * bind leaves all slots empty and the oscillator silent. */
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+    if (!mps_stage_boot() && !matrix_bind_factory()) {
+#else
     if (!matrix_bind_factory()) {
+#endif
         draw_text_line(0,212,240,&AF_M,"BANK CHECK FAILED",T_THEME,T_BG,1);
         lcd_sync();
     }
     felucca_init();
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+    if(mps_publish_boot()<0) {
+        /* Publish validates before mutation. Discard staged bank views only
+         * here, while neither audio nor core 1 has ever run this boot. */
+        matrix_banks_bound=0;
+        memset(matrix_banks,0,sizeof matrix_banks);
+        memset(matrix_bank_sizes,0,sizeof matrix_bank_sizes);
+        memset(matrix_bank_crcs,0,sizeof matrix_bank_crcs);
+        matrix_bind_factory();felucca_init();
+    }
+    usb_serial_apply();
+#endif
     master_boot();
     kb_boot_hold = 1;                         /* #137: no notes from the keys before the UI (seq.c keyboard_block) */
 #if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
@@ -426,6 +517,9 @@ static void fm1_main(void)
     for (;;) {
         uint32_t m = fm1_ms;
         fm1_wdt_feed();
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+        if(mps_save_poll())continue;
+#endif
         usb_retry(fm1_ms);
         if (fm1_ms > 30000u && bootguard.pending) {     /* a crash or hang in the first 30 s counts */
             bootguard.pending = 0;

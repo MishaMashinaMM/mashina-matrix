@@ -6,6 +6,9 @@
 #include "fm1_matrix_probe.h"
 static mxq_result matrix_probe_result;
 static mpr_diag matrix_probe_diag;
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+static unsigned matrix_resident_loaded;
+#endif
 #if MASHINA_MATRIX_WRITE_PROBE
 #include "fm1_matrix_write_probe.h"
 static unsigned matrix_write_status;

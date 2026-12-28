@@ -59,11 +59,11 @@ jobs:
           path: build/loader-audit
           persist-credentials: false
       - name: Link, build and verify the app-only FWSC preview
-        run: python tools/matrix_preview.py --one-fm1-write-test-preview --loader-audit build/loader-audit
+        run: python tools/matrix_preview.py --one-fm1-persist-preview --loader-audit build/loader-audit
       - name: Upload the verified single-device preview
         uses: actions/upload-artifact@v4
         with:
-          name: MASHINA-MATRIX-v0.4-write-test
+          name: MASHINA-MATRIX-v0.5-persist
           path: build/matrix-preview/
           if-no-files-found: error
           retention-days: 14

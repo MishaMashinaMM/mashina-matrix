@@ -10,7 +10,7 @@ import matrix_layout
 from matrix_generate import generate
 
 # Do not invoke the inherited packager's main(), even on a successful link.
-def link_checked(product="MATRIX-DEV", version="v0.1-link", probe=False, write_probe=False):
+def link_checked(product="MATRIX-DEV", version="v0.1-link", probe=False, write_probe=False, persist=False):
     # A link report must always represent the same safe preview configuration.
     # Refuse overrides rather than quietly masking a requested unsafe mode.
     for key in (
@@ -28,6 +28,9 @@ def link_checked(product="MATRIX-DEV", version="v0.1-link", probe=False, write_p
         raise SystemExit("Probe must be selected by the gated preview builder")
     if os.environ.get("MASHINA_MATRIX_WRITE_PROBE","0")!="0" or (write_probe and not probe):
         raise SystemExit("Write probe must be selected by the gated preview builder")
+    if os.environ.get("MASHINA_MATRIX_PERSIST_PREVIEW","0")!="0" or (persist and (not probe or write_probe)):
+        raise SystemExit("Persistent preview must be selected by the gated builder")
+    os.environ["MASHINA_MATRIX_PERSIST_PREVIEW"]="1" if persist else "0"
     os.environ["MASHINA_MATRIX_READ_PROBE"]="1" if probe else "0"
     os.environ["MASHINA_MATRIX_WRITE_PROBE"]="1" if write_probe else "0"
     os.environ["FELUCCA_NO_SEQUENCER"] = "1"
@@ -59,6 +62,8 @@ def link_checked(product="MATRIX-DEV", version="v0.1-link", probe=False, write_p
         if bool(found)!=probe:errors.append("Read-only RAM probe symbol mismatch: "+name)
     found=re.search(r"^[0-9a-fA-F]+\s+.*?\s+\.ram_text\s+[0-9a-fA-F]+\s+mpw_mutate_ram$",syms,re.M)
     if bool(found)!=write_probe:errors.append("Single-sector write RAM root mismatch")
+    found=re.search(r"^[0-9a-fA-F]+\s+.*?\s+\.ram_text\s+[0-9a-fA-F]+\s+mps_mutate_ram$",syms,re.M)
+    if bool(found)!=persist:errors.append("Persistent preview RAM root mismatch")
     # Verify the three compiled MTR1 byte arrays are exactly the generated
     # banks, located inside the application image rather than writable RAM.
     for bank in ("additive", "fm", "formant"):
@@ -84,6 +89,7 @@ def link_checked(product="MATRIX-DEV", version="v0.1-link", probe=False, write_p
               "No OTA loader or FWSC produced by this link step. Physical verification separate.",
               "Read-only storage probe linked: "+str(probe),
               "Private one-sector write test linked: "+str(write_probe),
+              "Private persistent preview linked: "+str(persist),
               *("OK: " + n for n in notes), *("FAIL: " + e for e in errors)]
     (build.OUT / "matrix-link-report.txt").write_text("\n".join(report) + "\n")
     print("\n".join(report))

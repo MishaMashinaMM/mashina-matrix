@@ -30,6 +30,7 @@ MPR_INLINE int mpw_address(uint32_t a)
 {
     return mpr_tx((uint8_t)(a>>16)) && mpr_tx((uint8_t)(a>>8)) && mpr_tx((uint8_t)a);
 }
+#if MASHINA_MATRIX_WRITE_PROBE
 static MPR_RAM int mpw_mutate_ram(unsigned op,unsigned page,mpr_diag *d)
 {
     /* Independent hard range gate in RAM. No physical address arguments. */
@@ -74,3 +75,5 @@ static int mpw_mutate(unsigned op,unsigned page,mpr_diag *d)
 {
     return ((__typeof__(&mpw_mutate_ram))mpr_far((void *)&mpw_mutate_ram))(op,page,d);
 }
+
+#endif

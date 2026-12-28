@@ -51,6 +51,13 @@ FM1_INLINE void fm1_uart1_midi_init(volatile uint8_t *ring, uint32_t len)
     FM1_UT1_CON0 |= 1u;                                /* UTEN last */
 }
 
+FM1_INLINE void fm1_uart1_midi_stop(void)
+{
+    FM1_UT1_CON0=0x3400u;
+    FM1_UT1_CON1=0;
+    __asm__ volatile("csync" ::: "memory");
+}
+
 FM1_INLINE uint32_t fm1_uart1_rx_take(void)
 {
     FM1_UT1_CON0 |= 0x80u;                             /* RDC: latch the count */
