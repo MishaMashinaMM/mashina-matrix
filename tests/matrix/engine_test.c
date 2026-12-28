@@ -196,6 +196,94 @@ static void test_performance(void)
     printf("MXP1: %u-byte six-track live performance, CRC, invalid fields, bank identity and atomic rejection PASS\n",(unsigned)MXP_BYTES);
 }
 
+/* A sound is independent of unrelated banks and track performance controls. */
+static void test_sounds(void)
+{
+    mx_performance original,before,after;
+    mx_sound p,bad;
+    static mxs_directory slots;
+    assert(mxp_capture(&original,"ORIGINAL"));
+    track_t *a=&trk[0], *b=&trk[1];
+    for(unsigned i=0;i<NELEM(mxs_ids);++i) {
+        unsigned id=mxs_ids[i];
+        assert(mxp_index(id)<MXP_TPARAM);
+        for(unsigned j=0;j<i;++j) assert(id!=mxs_ids[j]);
+        a->p[id]=track_desc(a,id)->max;
+        b->p[id]=track_desc(b,id)->min;
+    }
+    a->p[P_E0]=0; a->p[P_E1]=1;
+    assert(mxs_capture(&p,a,"SOUND TEST"));
+    assert(mxs_validate(p.b,MXS_BYTES)==MXP_OK);
+    for(unsigned i=0;i<MXS_BYTES;++i) {
+        bad=p;bad.b[i]^=1;
+        assert(mxs_validate(bad.b,MXS_BYTES)==MXP_BAD);
+    }
+    assert(mxs_validate(p.b,MXS_BYTES-1)==MXP_BAD);
+    assert(mxs_validate(p.b,MXS_BYTES+1)==MXP_BAD);
+    assert(mxs_validate(0,MXS_BYTES)==MXP_BAD);
+    bad=p;bad.b[MXS_PARAM]=8;mxs_seal(&bad);
+    assert(mxs_validate(bad.b,MXS_BYTES)==MXP_BAD);
+    bad=p;bad.b[MXS_NAME]=1;mxs_seal(&bad);
+    assert(mxs_validate(bad.b,MXS_BYTES)==MXP_BAD);
+    bad=p;bad.b[MXS_PARAM+1]=0;mxs_seal(&bad);
+    assert(mxs_validate(bad.b,MXS_BYTES)==MXP_BAD); /* duplicate slot with different identity */
+    bad=p;bad.b[MXS_BANKS]=bad.b[MXS_BANKS+1]=bad.b[MXS_BANKS+2]=bad.b[MXS_BANKS+3]=0;
+    bad.b[MXS_BANKS+4]=1;mxs_seal(&bad);
+    assert(mxs_validate(bad.b,MXS_BYTES)==MXP_BAD);
+    assert(mxs_save(&slots,31,&p) && mxs_used(&slots,31));
+    assert(!mxs_save(&slots,32,&p) && !mxs_used(&slots,32));
+    assert(!mxs_save(&slots,31,&bad));
+    assert(!memcmp(&slots.record[31],&p,sizeof p));
+    /* An unrelated bank can change, but either referenced bank cannot. */
+    matrix_bank_crcs[2]^=1;
+    assert(mxs_validate(p.b,MXS_BYTES)==MXP_OK);
+    matrix_bank_crcs[2]^=1;
+    matrix_bank_crcs[1]^=1;
+    assert(mxs_validate(p.b,MXS_BYTES)==MXP_BANK_MISMATCH);
+    assert(!mxs_save(&slots,31,&p));
+    assert(mxs_rename(&slots,31,"RENAMED"));
+    assert(mxs_validate(slots.record[31].b,MXS_BYTES)==MXP_BANK_MISMATCH);
+    matrix_bank_crcs[1]^=1;
+    assert(mxs_validate(slots.record[31].b,MXS_BYTES)==MXP_OK);
+    assert(!mxs_rename(&slots,31,"BAD\001"));
+    assert(!memcmp(slots.record[31].b+MXS_NAME,"RENAMED",7));
+    uint32_t size=matrix_bank_sizes[0],crc=matrix_bank_crcs[0];
+    matrix_bank_sizes[0]=matrix_bank_crcs[0]=0;
+    assert(mxs_validate(p.b,MXS_BYTES)==MXP_BANK_MISMATCH);
+    matrix_bank_sizes[0]=size;matrix_bank_crcs[0]=crc;
+    /* Capture an explicitly empty slot; adding a bank changes its identity. */
+    a->p[P_E1]=7;
+    assert(mxs_capture(&bad,a,"EMPTY B"));
+    matrix_bank_sizes[7]=size;matrix_bank_crcs[7]=crc;
+    assert(mxs_validate(bad.b,MXS_BYTES)==MXP_BANK_MISMATCH);
+    matrix_bank_sizes[7]=matrix_bank_crcs[7]=0;
+    a->p[P_E1]=1;
+    b->p[P_LEVEL]=19;b->p[P_PAN]=41;b->p[P_AMODE]=2;b->p[P_APDEP]=88;
+    midi_rx[1]=13;midi_zone[1][0]=22;
+    assert(mxp_capture(&before,"COMPARE"));
+    int16_t unchanged[P_COUNT];memcpy(unchanged,b->p,sizeof unchanged);
+    mxs_apply_validated(b,&p);
+    for(unsigned id=0;id<P_COUNT;++id) {
+        unsigned i=0;
+        while(i<NELEM(mxs_ids) && mxs_ids[i]!=id) ++i;
+        assert(b->p[id]==(i<NELEM(mxs_ids)?a->p[id]:unchanged[id]));
+    }
+    assert(mxp_capture(&after,"COMPARE"));
+    /* Restore only the changed sound bytes in the comparison record;
+       the rest of the entire performance must remain byte-identical. */
+    for(unsigned i=0;i<NELEM(mxs_ids);++i)
+        after.b[MXP_TRACK+MXP_TRACK_BYTES+mxp_index(mxs_ids[i])]=
+            before.b[MXP_TRACK+MXP_TRACK_BYTES+mxp_index(mxs_ids[i])];
+    /* A different oscillator selection can change dependency entries. */
+    memcpy(after.b+MXP_BANKS,before.b+MXP_BANKS,8*8);mxp_seal(&after);
+    assert(!memcmp(&before,&after,sizeof before));
+    assert(mxs_clear(&slots,31) && !mxs_used(&slots,31));
+    assert(!mxs_clear(&slots,31) && !mxs_clear(&slots,32));
+    assert(mxp_restore(original.b,MXP_BYTES)==MXP_OK);
+    printf("MXS1: %u-byte sound, %u RAM slots, independent bank dependencies, CRC and isolated recall PASS\n",
+           (unsigned)MXS_BYTES,(unsigned)MXS_SLOTS);
+}
+
 int main(int argc,char **argv)
 {
     assert(argc==4);
@@ -270,6 +358,7 @@ int main(int argc,char **argv)
     gov_cap=24; /* deliberate host stress allowance, not a hardware promise */
     for(unsigned i=0;i<NPART;++i) set_matrix(&trk[i],i%NELEM(MATRIX_PRESETS));
     test_performance();
+    test_sounds();
     assert(!render_half_available(&trk[0]) && !render_half_set(0,RATE_22K));
     assert(!render_half_set(0,RATE_11K));
     assert(voice_weight(&trk[0])==8);

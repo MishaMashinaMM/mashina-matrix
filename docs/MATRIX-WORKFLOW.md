@@ -116,8 +116,24 @@ audio IRQ and parks outstanding second-core work, clears voice and MIDI
 ownership/automation, publishes the controls, and resyncs routing and UI.
 Notes held across recall must be pressed again. Old voice tails are cut, not
 crossfaded; the actual interruption/audio behavior awaits FM1 tests.
-The user-sound preset library is still inherited and must be replaced next.
 All four slots and undo are volatile: power off loses them; physical writes,
 USB backup and automatic restore-last remain disabled. The native directory
 and codec tests pass; target UI/recall source was syntax checked, not run on
 physical FM1.
+
+## Stage 4B3: RAM sounds
+
+SAVE > USER offers 32 named sound slots (U01–U32). Select a slot, then
+load, erase or save; the name editor supports save and rename. PRESETS also
+browses saved sounds. An individual MXS1 record is 116 bytes and captures
+the live oscillator, synthesis, modulation and effect-send settings, not
+a reference to a factory patch. It keeps the receiving track's level,
+pan, mute, autopan, ARP, scale/chord, MIDI routing, key/velocity zones and
+pattern. The two selected oscillator banks must match the saved size and
+CRC (even a deliberately empty slot must remain empty). Other banks can
+change freely. A mismatched sound stays in the directory but cannot be
+recalled; quick EDIT audition skips incompatible sounds.
+
+Recall cuts notes on the receiving track before replacing sound parameters;
+other tracks are not reset. All 32 slots are volatile; physical storage
+and USB backup are pending, as are real FM1 panel and audio tests.

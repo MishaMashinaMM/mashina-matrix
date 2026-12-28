@@ -42,6 +42,7 @@ static int project_recall_slot(void);
 static uint32_t chain_prepare(void);
 static int up_used(uint32_t k);              /* user presets: upreset.c */
 static int up_load(uint32_t k);
+static int up_compatible(uint32_t k);
 static uint32_t up_count(void);
 static uint32_t up_nth(uint32_t n);
 static uint32_t up_rank(uint32_t slot);
@@ -1694,7 +1695,7 @@ static void preset_go(uint32_t n)                    /* load absolute 0-based sl
      * alias USER 001 just because the fallback catalog lacks an entry. */
     if (n < UP_SLOTS) {
         if (!up_used(n)) return; /* empty USER address */
-        up_load(n);
+        if(up_load(n)) return;
     } else if (n < UP_SLOTS + LIB_FACTORY_SLOTS) {
 #if FELUCCA_LIB32
         if (library_slot_apply(n - UP_SLOTS)) {
@@ -1768,23 +1769,25 @@ static uint32_t eng_list_pos(uint32_t *total)
     return cur;
 }
 
-static void eng_list_step(int32_t direction)         /* the next / previous sound of the engine (wraps) */
+static void eng_list_step(int32_t direction)         /* quick audition; skip incompatible sounds */
 {
-    uint32_t total, cur = eng_list_pos(&total), e = trk_eng(TSEL), np = preset_shown(e), k, n;
-    if (total < 2u)
-        return;
-    n = (cur + (direction > 0 ? 1u : total - 1u)) % total;
-    if (n < np) {
-        apply_preset(preset_nth(ENGINES[e], n));        /* the n-th shown preset */
-    } else {
-        n -= np;
-        for (k = 0; k < UP_SLOTS; k++)
-            if (up_used(k) && up_engine(k) == e && !n--) {
-                up_load(k);
-                break;
+    uint32_t total, cur = eng_list_pos(&total), e = trk_eng(TSEL), np = preset_shown(e);
+    if (total < 2u) return;
+    for(uint32_t tries=0;tries<total;++tries) {
+        cur=(cur+(direction>0?1u:total-1u))%total;
+        if(cur<np) {
+            apply_preset(preset_nth(ENGINES[e],cur));
+            preset_hinted();return;
+        }
+        uint32_t n=cur-np;
+        for(uint32_t k=0;k<UP_SLOTS;++k) if(up_used(k) && up_engine(k)==e && !n--) {
+            if(up_compatible(k)) {
+                if(!up_load(k)) preset_hinted();
+                return;
             }
+            break;
+        }
     }
-    preset_hinted();
 }
 
 static void preset_step(int32_t direction)

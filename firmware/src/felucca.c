@@ -182,6 +182,7 @@
 #include "seq.c"
 #include "matrix/matrix_performance.c"
 #include "matrix/matrix_project_slots.c"
+#include "matrix/matrix_sound.c"
 #include "audio.c"
 
 /* -------------------------------------------------------------- UI --- */
@@ -208,7 +209,7 @@
 #include "storage_hw.c"
 #include "storage.c"
 #endif
-#include "upreset.c"             /* user presets (RAM mirror; flash with FELUCCA_FLASH) */
+#include "upreset.c"             /* MATRIX MXS1 sound directory (RAM only) */
 #if FELUCCA_LIB32
 #include "preset_library_runtime.c" /* 32 additional, uploadable sound records; opt-in only */
 #endif

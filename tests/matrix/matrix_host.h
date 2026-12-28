@@ -33,6 +33,7 @@ static void fm1_delay_ms(uint32_t ms) { (void)ms; }
 #include "../../firmware/src/seq.c"
 #include "../../firmware/src/matrix/matrix_performance.c"
 #include "../../firmware/src/matrix/matrix_project_slots.c"
+#include "../../firmware/src/matrix/matrix_sound.c"
 
 static void host_tracks_init(void)
 {

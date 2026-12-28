@@ -2,7 +2,7 @@
 
 M-VAVE FM1 custom firmware for a USB-expandable, two-dimensional morphing wavetable synth.
 
-**Development status: Stage 4B2 — dedicated MATRIX-only synthesis, resident store and RAM performance workflow. Not installable FM1 firmware yet.** All original MASHINA engines are retired from the active registry. Physical flash/OTA writes and packaging remain locked until the MATRIX-specific memory map and target build are verified. Some inherited helper and project/editor paths still require removal.
+**Development status: Stage 4B3 — dedicated MATRIX-only synthesis, resident store, RAM sound and performance workflow. Not installable FM1 firmware yet.** All original MASHINA engines are retired from the active registry. Physical flash/OTA writes and packaging remain locked until the MATRIX-specific memory map and target build are verified. Some inherited helper and project/editor paths still require removal.
 
 ## Concept
 
@@ -24,6 +24,7 @@ USB is a **load/backup medium, not a real-time playback dependency**. The intend
 
 - Dedicated BANKS, XY MORPH, TUNE MOD and FILTER controls, two visual morph maps and four original factory voices. See [MATRIX workflow](docs/MATRIX-WORKFLOW.md).
 - Native MXP1 performance codec: 1000-byte six-track snapshot of live sound, mix, MIDI routing/zones, macros and FX settings with CRC and resident bank identity verification. Four named volatile RAM slots, save/load/rename/clear, undo/redo and live recall use MXP1; physical persistence and hardware testing remain pending.
+- Native MXS1 sound codec: 116-byte named individual sounds in 32 volatile RAM slots, with CRC and exact identity checks on both selected oscillator banks. Sound recall preserves track mix, MIDI routing, arpeggiator and scale settings.
 - Resident storage with eight logical bank slots, verified individual and complete-set imports, and transactional A/B generations. A failed import cannot erase the currently committed generation.
 - Read-only FAT32 discovery of .MTX files in the /MATRIX folder, streamed validation, exact cluster-chain checks, and recovery from interrupted writes (simulated NOR).
 - Integrated native playback from the resident store after all source buffers are freed; rendering performs zero storage-driver or USB reads.
