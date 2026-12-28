@@ -13,7 +13,7 @@ HEADER = ROOT / "firmware/src/matrix/matrix_layout.h"
 
 def constants():
     names = ("CAPACITY", "SECTOR", "PAGE", "VM_BEGIN", "VM_END", "BEGIN", "END",
-             "OLD_JEDEC", "NEW_JEDEC")
+             "OLD_JEDEC", "NEW_JEDEC", "META_BYTES")
     src = HEADER.read_text()
     return {name: int(re.search(r"^#define MXL_"+name+r"\s+(0x[0-9A-Fa-f]+)u$",src,re.M)[1],16)
             for name in names}
@@ -81,8 +81,8 @@ def directory(flash, image, key):
     # First four VM sectors remain untouched; last 9+ sectors include the
     # inherited OTA staging, autosave area, stock VM backup, BTIF and USR.
     lo,hi=c["BEGIN"],c["END"]
-    require(lo>=vm[1]+4*c["SECTOR"] and hi<=0xE0000 and lo<hi and
-            lo%c["SECTOR"]==0 and (hi-lo)%(2*c["SECTOR"])==0,"candidate intersects reserved space")
+    require(lo>=vm[1]+4*c["SECTOR"] and hi<=0xDF000 and lo<hi and
+            lo%c["SECTOR"]==0 and hi-lo==72*c["SECTOR"] and c["META_BYTES"]==4*c["SECTOR"],"candidate intersects reserved space")
     require(0x4000+cfg_end<=vm[1] and hi<=vm[1]+vm[2] and hi<=mac[1],"candidate overlaps package")
     return vm[1],vm[2],0x4000+cfg_end
 
@@ -113,22 +113,23 @@ def report(flash,image,syms,key):
     meta,header,node,slots,workspace,spare=link_evidence(image,syms)
     c=constants()
     lo,hi=c["BEGIN"],c["END"]
-    arena=(hi-lo)//2
-    payload=arena-c["SECTOR"]
-    banks=payload-meta
+    meta_region=c["META_BYTES"]
+    banks=hi-lo-meta_region
+    require(meta-4+c["PAGE"]<=meta_region,"metadata exceeds dedicated sectors")
     lines=[
-        "MATRIX 4C5 CANDIDATE LAYOUT AUDIT — NO PHYSICAL WRITE AUTHORIZATION",
+        "MATRIX 4C6 SINGLE-COPY CANDIDATE LAYOUT AUDIT — NO PHYSICAL WRITE AUTHORIZATION",
         f"Decoded app+SDK cfg end {cfg_end:#07x}; VM [{vm:#07x},{vm+size:#07x})",
         "Both known 1 MiB chip geometries; installer write-set checks remain separate.",
         f"Candidate [{lo:#07x},{hi:#07x}) = {hi-lo} B ({(hi-lo)//4096} sectors)",
-        f"Arenas [{lo:#07x},{lo+arena:#07x}) and [{lo+arena:#07x},{hi:#07x})",
-        f"MXB payload {payload} B per arena; full metadata {meta} B; unique bank budget {banks} B",
+        f"Metadata [{lo:#07x},{lo+meta_region:#07x}) = {meta_region} B; full MXB metadata+CRC {meta} B",
+        f"Single bank pool [{lo+meta_region:#07x},{hi:#07x}) = {banks} B; no redundant generation",
         f"Actual linked restore workspace {workspace} B; remaining .data/.bss headroom {spare} B",
         "Bank counts below assume distinct equal-size banks and ALL metadata slots filled:",
     ]
     for n in (2,3,4,5,6,7,8):
         bank=header+n*n*node
-        lines.append(f"  {n}x{n}: {bank} B each, up to {min(slots,banks//bank)} of {slots} slots")
+        allocated=(bank+c["SECTOR"]-1)//c["SECTOR"]*c["SECTOR"]
+        lines.append(f"  {n}x{n}: {bank} B file, {allocated} B extent, up to {min(slots,banks//allocated)} of {slots} slots")
     lines+=["No physical validation, no NOR mutation, no automatic erase/format, no storage-enabled FWSC.",
             "Recovery staging and all other excluded sectors remain untouched by candidate operations."]
     return "\n".join(lines)+"\n"

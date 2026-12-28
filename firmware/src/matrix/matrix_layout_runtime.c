@@ -3,10 +3,12 @@
  * separately verified coordinator exists; not an automatic boot restore. */
 #include "matrix_layout.h"
 _Static_assert(MXL_SECTOR==MX_STORE_SECTOR && MXL_PAGE==MX_STORE_PAGE,"NOR geometry");
+_Static_assert(MXL_META_BYTES==MXN_META_BYTES && MXL_END-MXL_BEGIN==MXN_MAX_REGION,"persistent partition geometry");
 typedef struct {
     mxb_state state;
     mxb_info info;
     matrix_blob banks[MXA_MAX_BANKS];
+    mxb_stream stream;
 } mx_restore_workspace;
 /* KEEP in .bss even in the read-only preview. It is cleared with .bss. */
 static mx_restore_workspace matrix_restore_workspace

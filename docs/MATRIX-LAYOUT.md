@@ -1,4 +1,4 @@
-# Stage 4C5 — candidate FM1 storage layout
+# Stage 4C6 — candidate FM1 storage layout
 
 **Offline layout audit only. No runtime flash authorization.** The
 factory-bank FWSC stays app-only, with all previous safety checks.
@@ -21,8 +21,8 @@ The package declares VM [0x93000, 0xE9000), not a grant to use all VM.
 | 0x00000–0x04000 | Boot/config, untouched |
 | 0x04000–0x93000 | Existing app+SDK config, preview installer only |
 | 0x93000–0x97000 | Conservative reserved VM prefix, untouched |
-| 0x97000–0xBB000 | Candidate MXJ1 arena A (36 sectors) |
-| 0xBB000–0xDF000 | Candidate MXJ1 arena B (36 sectors) |
+| 0x97000–0x9B000 | Single metadata partition (4 sectors) |
+| 0x9B000–0xDF000 | Single matrix bank pool (68 sectors) |
 | 0xDF000–0xE0000 | Reserved spare sector |
 | 0xE0000–0xE9000 | Preserve prior recovery staging, autosave/voice and stock VM backup |
 | 0xE9000–0xEA000 | BTIF |
@@ -39,30 +39,29 @@ MATRIX ownership. A factory preview does NOT own or initialize that area.
 
 ## Capacity
 
-72 sectors = 294,912 B (288 KiB), two equal 147,456-byte arenas.
-Each reserves one 4096-byte commit sector; maximum MXB length is
-143,360 B (140 KiB), including metadata and deduplicated MTR1 data.
-Worst case with all four projects, 32 sounds and eight motions filled,
-plus live and device records, metadata is 10,220 B. Unique bank budget:
-133,140 B. Eight logical slots, flexible sizes, no per-bank fixed allocation.
+72 sectors = 294,912 B (288 KiB), of which 16,384 B (16 KiB)
+hold the single commit header and metadata. Full metadata including the
+MXB CRC is 10,220 B; the external backup format is unchanged. Remaining
+278,528 B (272 KiB) is the single bank pool. Every unique bank uses one
+sector-aligned extent, rounded up to 4096 bytes. No recovery reserve,
+duplicate generation or fixed allocation per logical slot.
 
-| Square bank | MTR1 bytes | Max distinct banks with all metadata filled |
-|---:|---:|---:|
-| 2×2 | 6,160 | 8 (slot limit) |
-| 3×3 | 13,840 | 8 |
-| 4×4 | 24,592 | 5 |
-| 5×5 | 38,416 | 3 |
-| 6×6 | 55,312 | 2 |
-| 7×7 | 75,280 | 1 |
-| 8×8 | 98,320 | 1 |
+| Square bank | MTR1 bytes | Allocated extent | Max distinct banks |
+|---:|---:|---:|---:|
+| 2×2 | 6,160 | 8 KiB | 8 |
+| 3×3 | 13,840 | 16 KiB | 8 |
+| 4×4 | 24,592 | 28 KiB | 8 |
+| 5×5 | 38,416 | 40 KiB | 6 |
+| 6×6 | 55,312 | 56 KiB | 4 |
+| 7×7 | 75,280 | 76 KiB | 3 |
+| 8×8 | 98,320 | 100 KiB | 2 |
 
-One 8×8, one 4×4 and one 2×2 fit together at maximum metadata use,
-and any number of available logical slots can alias identical bank
-bytes in the archive. Smaller metadata uses fewer bytes. A larger
-collection could require a later, independently validated bank
-copy-on-write design instead of writing two full snapshots; the
-current design prioritizes simple, recoverable atomic generations.
-Do not advertise the whole 288 KiB as live bank capacity.
+Two 8×8, one 6×6 and two 2×2 banks fill the entire pool (verified
+with all metadata slots occupied). Aliases consume no extra extent.
+Metadata-only saving does not need any free bank space.
+The user owns their external backup; an interrupted destructive load
+can leave the user data unavailable. The bootloader, firmware and
+protected physical regions have exactly the same exclusion policy.
 
 ## Native and target checks
 
@@ -74,10 +73,11 @@ Do not advertise the whole 288 KiB as live bank capacity.
   CRC-valid directory descriptors, malformed/truncated packages, wrong
   linked bytes, reserved overlaps and malformed symbol evidence fail.
 - Engine tests use a complete 1 MiB simulated NOR with distinct
-  noncandidate bytes, reject a dirty foreign region without mutation,
-  then explicitly initialize the region *in the fixture only*. Commit
-  two MXJ1 generations via candidate-relative callbacks and compare all
-  excluded bytes, on both simulated geometry cases.
+  noncandidate bytes, reject implicit initialization of a dirty foreign region,
+  explicitly restore in the fixture only, retain unchanged banks, save
+  metadata without writing bank sectors and compare all excluded bytes,
+  on both simulated geometry cases. Test full-pool allocation and every
+  interrupted write outcome without trusting partial metadata.
 - `matrix_layout_runtime.c` reserves the exact restore workspace (MXB
   staging metadata, info, bank views) in target BSS, with no restore
   function called. Link check reads the target-emitted constant manifest,
@@ -94,6 +94,6 @@ Need installed-device identity and ownership, explicit clean-init path
 (no formatting on mount error), read-only JEDEC/geometry and raw-versus-XIP
 validation on the actual device, separately audited RAM flash driver with
 bounded callbacks and protection checks, quiesced audio/USB/core lifecycle,
-staging/rebind and failure recovery. Verify any cache mapping and firmware
+staging/rebind and explicit reload after failure. Verify any cache mapping and firmware
 installation or restore paths against actual hardware. No changes to
 FELUCCA_FLASH, OTA, old storage mode gates or package identity here.

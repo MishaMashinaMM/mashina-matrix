@@ -219,3 +219,7 @@ the delayed onset. All-off discards pending events. The MXP2 performance
 record is unchanged. Percussion-specific voice allocation, choking, pad
 mapping, mixer contour and fills are removed; obsolete percussion panels and
 helpers are still pending source cleanup.
+
+## USB storage policy (when enabled)
+
+Export a complete .MXB before loading new data. Imports are destructive, with no automatic rollback. Do not disconnect the USB stick or power while saving or loading. In case of interruption, reload a known-good backup. Hardware-protection checks remain mandatory.

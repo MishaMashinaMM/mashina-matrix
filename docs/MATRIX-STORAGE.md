@@ -1,4 +1,6 @@
-# MATRIX resident bank storage (Stage 3)
+# MATRIX resident bank storage (historical Stage 3 native fixture)
+
+**Superseded for physical persistence:** see [MXN1](MATRIX-BACKUP.md) and [current candidate layout](MATRIX-LAYOUT.md). The bank-only A/B store below remains only a portable test primitive; it will not occupy a second target flash region. No automatic user-data recovery in the current design.
 
 ## Intended performance workflow
 
@@ -11,8 +13,8 @@ attached. Connect to SUM1 in USB device mode instead of USB host mode.
 This workflow is implemented and tested at the portable storage/reader level,
 not yet exposed on the FM1 screen. Selecting files, USB role transitions, live
 rebind and complete performance backup to/from USB are separate target work.
-There is no .MXB pack file format yet; a complete set is a selection of .MTX
-files. The native A/B metadata is not a user backup file.
+At Stage 3 there was no .MXB pack file format; a complete set was a selection of .MTX
+files. Current full backups use MXB1. The native A/B metadata is not a user backup file.
 
 ## Capacity
 

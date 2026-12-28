@@ -1,7 +1,7 @@
 # Complete MATRIX backup and persistent state
 
 Stage 4C4 defines **MXB1 (.MXB)**, separate from portable MXA1
-sound/collection/performance archives. The native codec and NOR journal
+sound/collection/performance archives. The native codec and single-copy persistent store
 are implemented; no physical flash region or USB save/load is enabled.
 
 ## Contents and wire format
@@ -43,48 +43,75 @@ held notes, oscillator phase and UI preset/project provenance are
 intentionally not restored. The named live state is restored independently
 of its original saved project.
 
-## Unified persistent generation (MXJ1)
+## Single-copy persistent state (MXN1)
 
-Use one exclusively reserved region, split into two equal sector-aligned
-arenas. Each starts with a 4096-byte commit sector (64-byte header):
-ASCII MXJ1, arena bytes (u32), generation (u32, nonzero), backup bytes
-(u32), backup CRC32 (u32), zero padding to byte 60 and header CRC32 at 60.
-The complete MXB1 starts at offset 4096. No separate bank/project commits:
-a generation is the single source of truth for all resident content and
-metadata. The earlier MXR1 bank-only store remains a native import test
-primitive, not a second authoritative persistent region.
+Stage 4C6 replaces the earlier unused MXJ1 A/B design. MXB1 remains
+unchanged. The candidate region contains one 16 KiB metadata partition,
+followed by an independently allocated bank pool. No redundant backup or
+reserved recovery capacity. A physical bank extent starts on a 4096-byte
+boundary and occupies its length rounded up to a whole sector. Identical
+banks share the same extent. The first 256-byte page of metadata is the
+commit page, with a 64-byte header:
 
-- Validate the source and capacity before erasing anything; mount both
-  generations and choose the highest valid generation. Reject ambiguous
-  generations, I/O errors and overflow. Never auto-format corrupt storage.
-- Erase only the inactive arena sectors needed by the new snapshot.
-  Program page-bounded chunks, verify the complete readback including its
-  expected source CRC, then program the commit header last.
-- Remount after success or any interrupted/error outcome, rather than
-  assuming a failed final program did not commit. Recover an entire old
-  or new generation, never a mix of old and new records.
-- Read/validate committed contents into caller-owned metadata staging;
-  verify mapped bank bytes and exact slot bindings. Quiesce audio and both
-  cores, discard old views before writing, rebind immutable mapped banks
-  and only then publish metadata/settings together. USB re-enumeration
-  must occur outside the restore critical section. No storage-driver
-  calls in DSP rendering.
+| Offset | Field |
+|---:|---|
+| 0 | ASCII MXN1 |
+| 4 | Region length (u32) |
+| 8 | MXB metadata bytes excluding final CRC (u32) |
+| 12 | Virtual MXB total bytes (u32) |
+| 16 | MXB CRC32 (u32) |
+| 20 | Eight physical bank offsets relative to region (u32 each; 0 empty) |
+| 52 | Reserved zero (8 bytes) |
+| 60 | Header CRC32 (u32) |
 
-Minimum region bytes for an MXB of size B:
-2 × (4096 + ceil(B / 4096) × 4096). This first safety baseline reserves
-two full copies, deduplicated within each. Capacity is byte-based, not
-a fixed number of banks of a given size (eight logical slots remain).
-No automatic flash writes while playing or on control changes; explicit
-save/restore coordinator and flash-wear evaluation are future target work.
-The equation is not a claim of usable FM1 capacity or a flash address.
-Stage 4C5 defines a conservative [candidate layout and capacity](MATRIX-LAYOUT.md) subject to physical verification.
+At byte 256 store the exact MXB header and metadata records, without bank
+payloads or outer CRC. A virtual reader combines those bytes, the mapped
+bank extents and the CRC in the commit header into an ordinary MXB1.
+Mount checks extent bounds, alignment, aliases, overlap, every nested
+record and bank CRC plus the outer archive CRC. Only validated immutable
+bank views can be published. RAM scatter/gather export uses existing
+metadata and bank spans, not a complete MXB-sized temporary buffer.
+
+A confirmed destructive restore validates the entire external, stable MXB
+and rounded extent capacity before writing. Retain byte-identical banks
+where possible, allocate missing extents from the remaining pool, and
+compact only from the complete independent external backup if necessary.
+A metadata-only save validates the exact same bank slots and byte contents,
+then writes **zero bank sectors**. Changes to current metadata do not
+reserve or erase waveform-sized storage.
+
+Erase and verify the sole commit header before changing any referenced
+data. Write metadata and any new bank extents, verify the complete
+readback, then program the header last. After any error, mount read-only;
+an old valid commit may survive a failure before erase, a complete new
+commit may exist if final program completed, otherwise data is unavailable.
+Do not automatically format, infer ownership or publish partial state.
+Only an explicit confirmed restore can overwrite invalid/foreign data,
+subject to the independent physical safety gate. Stale unreferenced bytes
+are not securely erased and are not a supported recovery route.
+
+The prior native MXR1 A/B bank-only fixture remains a regression test for
+the legacy portable import planner; it is not a second authoritative
+persistent store and has no target write path. MXJ1 itself is retired.
+The physical candidate and exact rounded capacities are in
+[MATRIX-LAYOUT.md](MATRIX-LAYOUT.md).
+
+## User-facing destructive storage policy
+
+Export a complete MXB before importing new data. Loading may overwrite
+existing banks, instruments and settings. There is no automatic rollback.
+Do not remove the USB stick, disconnect power, or switch off during a
+load/save. If interrupted or damaged, reload a previously exported backup.
+An export does not erase internal data. This warning must be visible before
+confirming a destructive operation in the firmware and future Web Library,
+and in the user manual. MATRIX's Web Library is not implemented yet.
 
 ## Target integration gates
 
 Real link/map, independent physical layout, exact device/chip geometry,
-protected sector checks, RAM-safe adapter, bounded staging RAM, stopped
-audio/USB transitions and tested rebind/rollback are mandatory before
-enabling physical writes or storage-enabled FWSC. Factory preview remains
-the only separately audited packaging route. Native fixtures simulate
-NOR power interruption at erase/program boundaries and validate corrupt,
-truncated, changed-source and capacity-rejected backups.
+installed identity/ownership, protected sector checks, RAM-safe adapter,
+bounded staging RAM, stopped audio/USB transitions and tested rebind/error
+handling are mandatory before enabling physical writes or storage-enabled
+FWSC. Use the safe factory-bank startup on unavailable storage; never
+play invalid mapped data. Factory preview remains separately audited;
+no physical write gates changed.

@@ -37,7 +37,7 @@ static void fm1_delay_ms(uint32_t ms) { (void)ms; }
 #include "../../firmware/src/matrix/matrix_motion_preset.c"
 #include "../../firmware/src/matrix/matrix_archive.c"
 #include "../../firmware/src/matrix/matrix_backup.c"
-#include "../../firmware/src/matrix/matrix_journal.c"
+#include "../../firmware/src/matrix/matrix_persist.c"
 
 static void host_tracks_init(void)
 {

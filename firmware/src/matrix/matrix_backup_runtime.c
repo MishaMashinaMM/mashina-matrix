@@ -45,7 +45,15 @@ static int mxb_export_runtime(mx_performance *live,mx_device *device,mxa_write_f
     if(!live || !device || !mxp_capture(live,proj_name) || !mxd_capture_runtime(device)) return MXA_BAD;
     return mxb_export(live,&projects,&user_sounds,&matrix_motion_library,device,write,ctx);
 }
-/* Only after a fully validated, committed generation has been rebound.
+/* Prepare a random-access source directly from stable runtime metadata
+ * and resident banks. No complete-MXB RAM buffer required for a save.
+ * Caller owns immutable capture and must discard stream after mutation. */
+static int mxb_prepare_runtime(mx_performance *live,mx_device *device,mxb_stream *stream)
+{
+    if(!live || !device || !stream || !mxp_capture(live,proj_name) || !mxd_capture_runtime(device))return MXA_BAD;
+    return mxb_prepare(live,&projects,&user_sounds,&matrix_motion_library,device,stream);
+}
+/* Only after a fully validated, committed state has been rebound.
  * Restore library masks and live state together in the existing recall
  * critical section. No flash addresses, no automatic call at boot. */
 static int mxb_publish_runtime(const mxb_state *s,const mxb_info *info)

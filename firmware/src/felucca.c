@@ -188,7 +188,7 @@
 #include "matrix/matrix_motion_preset.c"
 #include "matrix/matrix_archive.c"
 #include "matrix/matrix_backup.c"
-#include "matrix/matrix_journal.c"
+#include "matrix/matrix_persist.c"
 #include "matrix/matrix_layout_runtime.c"
 #include "audio.c"
 
