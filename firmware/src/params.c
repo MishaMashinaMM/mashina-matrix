@@ -298,6 +298,10 @@ static const param_desc_t *track_desc(const track_t *t, uint32_t id)
         return &BRASS_EXTRA[id - P_LN8];
     if (t->eng_req == ENGI_ATMOS && id >= P_LN8 && id <= P_LN11)
         return &ATMOS_EXTRA[id - P_LN8];
+#if MASHINA_MATRIX_DEV
+    if (t->eng_req == ENGI_MATRIX && id >= P_LN8 && id <= P_LN11)
+        return &MATRIX_EXTRA[id - P_LN8];
+#endif
     if (id >= P_E0 && id <= P_E7) {                   /* the engine asked for (t->engine follows after a fade) */
         const engine_t *e = ENGINES[eng_idx(t->eng_req)];
         const param_desc_t *d = e->desc ? e->desc(t, id - P_E0) : 0;   /* a mode-dependent label / names */
@@ -339,6 +343,10 @@ static const param_desc_t *param_desc_of(uint32_t e, uint32_t id)
         return &BRASS_EXTRA[id - P_LN8];
     if (e == ENGI_ATMOS && id >= P_LN8 && id <= P_LN11)
         return &ATMOS_EXTRA[id - P_LN8];
+#if MASHINA_MATRIX_DEV
+    if (e == ENGI_MATRIX && id >= P_LN8 && id <= P_LN11)
+        return &MATRIX_EXTRA[id - P_LN8];
+#endif
     return id >= P_E0 && id <= P_E7 ? &ENGINES[e]->edit[id - P_E0] : &TP[id];
 }
 

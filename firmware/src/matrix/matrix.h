@@ -23,8 +23,9 @@ typedef struct {
 } mx_bank;
 
 typedef struct {
-    const uint8_t *frame[4];
-    uint16_t fx, fy;
+    const mx_bank *bank;
+    const uint8_t *frame[4], *next_frame[4];
+    uint16_t fx, fy, band_mix;
     uint32_t step;
     uint8_t level;
     uint8_t audible;
@@ -45,6 +46,8 @@ int mx_bank_open(mx_bank *bank, const void *bytes, size_t length);
  * Returns 1 if audible, 0 for invalid bank or pitch above supported band. */
 int mx_block_prepare(mx_block *block, const mx_bank *bank,
                      uint16_t x, uint16_t y, uint32_t phase_step);
+/* Morph coordinates of an already prepared block; the bank stays fixed. */
+void mx_block_seek(mx_block *block, uint16_t x, uint16_t y);
 int16_t mx_osc_tick(mx_osc *osc, const mx_block *block);
 void mx_osc_render(mx_osc *osc, const mx_block *block,
                    int16_t *out, size_t count);

@@ -4,13 +4,13 @@
 
 Start from the melodic MASHINA v1.1 source rather than DRUMS, SEQUENCER or HYBRID. Its track/voice topology, MIDI splits, ADSR, effects, CC macros, USB audio and FULL/22K/11K rate management are the desired live instrument foundation. The current SAMPLER is a useful reference for verified flash storage, USB FAT32 imports and complete performance backups. MATRIX must not write to those firmware-specific partitions based on analogy alone.
 
-The source import is deliberately limited to firmware, build tooling, assets, factory reference data and license notices. Historic build workflow publication, released binaries, website and the old test suite are not copied as active MATRIX infrastructure.
+The source import is deliberately limited to firmware, build tooling, assets, factory reference data and license notices. Historic build workflow publication, released binaries, website and the old test suite are not copied as active MATRIX infrastructure. Stage 2 imports the original hostsim fixture specifically to exercise the inherited native audio engine.
 
 ## Oscillator stages
 
 The host-testable core is in firmware/src/matrix. For a note, prepare each oscillator's block with its own immutable validated matrix, X/Y and Q0.32 phase increment. A block caches the four adjacent frame pointers and interpolation fractions. The audio path reads four phase-interpolated samples and bilinearly blends them. Each oscillator has a private phase accumulator. A dual oscillator voice crossfades with Q15 gain, avoiding rendering the muted oscillator while preserving its phase. No heap, floating point, I/O, file lookup or CRC occurs in tick/render.
 
-The generator computes periodic spectra offline and limits retained harmonics per pitch band. This is a timbre oscillator, not a complete reproduction of an FM algorithm, speech or physical model. Pitch-band selection is on the actual phase increment; integration must verify the effective render rate. Abrupt pitch-band changes and control-block coordinate changes are not yet smoothed. Linear interpolation has residual imaging/aliasing, so native spectrum checks do not establish target audio quality. Phase alignment and transition behavior need listening/FFT checks at integration.
+The generator computes periodic spectra offline and limits retained harmonics per pitch band. This is a timbre oscillator, not a complete reproduction of an FM algorithm, speech or physical model. Pitch-band selection is on the actual phase increment; integration must verify the effective render rate. Stage 2 fades into the next more restrictive pitch band over the last eighth of the safe phase-increment range. It ramps morph coordinates and oscillator mix over the control block, and crossfades immutable bank changes. Pitch-band fading is continuous at the boundary without exceeding the current harmonic ceiling. Linear interpolation has residual imaging/aliasing, so native spectrum checks do not establish target audio quality. Phase alignment and transition behavior need listening/FFT checks at integration.
 
 ## MTR1 (.MTX) experimental format
 
@@ -50,4 +50,7 @@ A group of four 4x4 banks requires 98,368 bytes before directory, alignment or b
 
 Native tests compile under C11 with strict compiler warnings and UBSan. They check header/data integrity, exact size, dimension limits, interpolation at grid corners and cell centers, oscillator phase and repeat period, independent oscillators, dual mixing, pitch mip thresholds and out-of-band silence. A Python DFT test verifies DC, peak bounds and absent harmonics above the declared limit, within quantization tolerance. These are host unit tests; no target firmware has been compiled or flashed.
 
-The firmware tree includes source inherited from MASHINA but the production engine table remains unchanged until integration and safety gates are implemented.
+## Stage 2 native integration
+
+MATRIX is appended as experimental engine ID 21 under MASHINA_MATRIX_DEV; existing IDs and the default engine table remain unchanged. See [MATRIX-ENGINE.md](MATRIX-ENGINE.md) for the controls, startup bank binding, FULL-only dispatch and integration test coverage. No physical flash partition, project codec, USB descriptor, or production target build identity is changed in this stage. Device packaging is still blocked.
+

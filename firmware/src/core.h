@@ -38,7 +38,13 @@ _Static_assert(NVOICE >= VOICE_LEGACY_SLOTS && NVOICE <= 16u, "voice slot capaci
 #define NTRK NPART               /* tracks (the formats and the protocol count these): every track is a part */
 #define NSTEP 64
 #define HALF_FRAMES 128          /* I2S half buffer: 2.9 ms at 44.1 kHz (a key waits 0..1 half, then plays 1 half later) */
-#define NENGINES 21              /* append-only: engine 20 DRUM-IND */
+/* MATRIX is an opt-in native integration until target packaging, storage
+ * and identity are independently validated. Never alias an existing engine. */
+#ifndef MASHINA_MATRIX_DEV
+#define MASHINA_MATRIX_DEV 0
+#endif
+#define NENGINES (21 + MASHINA_MATRIX_DEV)
+#define ENGI_MATRIX 21u
 #define ENGI_RESERVED_1 1u       /* retired ID; never renumber active engines */
 #define NENG_SHOWN (NENGINES - 7 - 4*MASHINA_SYNTH_ONLY)   /* the engines one can pick: PRESETS, the EDIT layer, the editor,
                                                 * in the display order of engines.c ENGINE_ORDER (PHYS 9, and in

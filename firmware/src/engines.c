@@ -5,6 +5,9 @@
  * factory patterns (SEQ > PATTERNS) and the parts' sounds at power-on. */
 #include "dsp.c"
 #include "eng_analog.c"
+#if MASHINA_MATRIX_DEV
+#include "eng_matrix.c"
+#endif
 #include "eng_industrial.c"
 #include "eng_phase.c"
 #include "eng_lofi.c"
@@ -84,6 +87,9 @@ static const engine_t *const ENGINES[NENGINES] = {
 #else
     &ENG_DRUMIND,                /* 20: append-only industrial percussion */
 #endif
+#if MASHINA_MATRIX_DEV
+    &ENG_MATRIX,                 /* 21: native development engine */
+#endif
 };
 
 /* a track's engine number as an index (the audio paths: a compare, cheaper than % NENGINES; a bad number: 0) */
@@ -116,6 +122,9 @@ static const uint8_t ENGINE_ORDER[NENG_SHOWN] = {
 #endif
 #if !MASHINA_SYNTH_ONLY
     ENGI_DRUMIND,                /* append: keep all previous Program Changes */
+#endif
+#if MASHINA_MATRIX_DEV
+    ENGI_MATRIX,
 #endif
 };
 

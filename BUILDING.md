@@ -1,12 +1,13 @@
 # Building and testing MATRIX
 
-Stage 1 runs on a host computer, not the FM1. Install Python 3, Bash and a C11 compiler with UBSan (GCC or Clang):
+Stages 1 and 2 run on a host computer, not the FM1. Install Python 3, Bash and a C11 compiler with UBSan (GCC or Clang):
 
 ```sh
 bash tests/matrix/run.sh
+bash tests/matrix/run_engine.sh
 ```
 
-The script generates temporary matrices, compiles the portable DSP with strict warnings and undefined-behavior sanitization, and runs the C and spectral tests. Generated banks are removed with the temporary directory. The dedicated GitHub Actions workflow runs the same script.
+The script generates temporary matrices, compiles the portable DSP with strict warnings and undefined-behavior sanitization, and runs the C and spectral tests. Generated banks are removed with the temporary directory. The second script generates the inherited DSP lookup tables, compiles the real MASHINA synth-only host simulator with the MATRIX opt-in engine, tests six tracks and MIDI, filters, modulation, bank switching, effects, polyphony and release, then builds the same baseline with MATRIX disabled. It uses UBSan except for shift and signed-integer-overflow checks due to inherited intentional wrap/shift arithmetic. The independent oscillator tests keep strict warnings and full UBSan. The GitHub Actions workflow runs both scripts.
 
 Generate a development bank independently:
 

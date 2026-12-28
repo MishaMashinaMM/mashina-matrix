@@ -16,3 +16,5 @@ jobs:
           python-version: '3.12'
       - name: Run native oscillator and spectral tests
         run: bash tests/matrix/run.sh
+      - name: Run six-track MATRIX engine integration tests
+        run: bash tests/matrix/run_engine.sh

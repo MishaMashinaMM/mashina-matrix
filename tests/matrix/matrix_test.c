@@ -87,6 +87,27 @@ int main(int argc, char **argv)
             assert(mx_block_prepare(&block,&bank,42,42,threshold));
             assert(block.level==level);
         }
+        /* At each boundary, the previous pitch band has fully morphed
+         * into the following one, so an unchanged phase is continuous. */
+        for(unsigned level=0;level+1<MX_LEVELS;++level) {
+            uint32_t threshold=0x66666666u>>(MX_LEVELS-1u-level);
+            mx_block before,after;
+            assert(mx_block_prepare(&before,&bank,4001,13123,threshold));
+            assert(mx_block_prepare(&after,&bank,4001,13123,threshold+1u));
+            assert(before.band_mix==MX_ONE && after.band_mix==0);
+            for(unsigned j=0;j<128;++j){
+                mx_osc pa={.phase=j<<25},pb=pa;
+                assert(mx_osc_tick(&pa,&before)==mx_osc_tick(&pb,&after));
+            }
+        }
+        /* Seeking must be identical to preparing a new block. */
+        mx_block seek,prepared;
+        assert(mx_block_prepare(&seek,&bank,0,0,step));
+        mx_block_seek(&seek,12763,27722);
+        assert(mx_block_prepare(&prepared,&bank,12763,27722,step));
+        mx_osc qa={0},qb={0};
+        for(unsigned j=0;j<257;++j)
+            assert(mx_osc_tick(&qa,&seek)==mx_osc_tick(&qb,&prepared));
         assert(!mx_block_prepare(&block,&bank,0,0,0x66666667u));
         assert(mx_osc_tick(&osc,&block)==0);
         /* Two independent voice phases and detuned steps. Exactly compare

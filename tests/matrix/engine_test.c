@@ -1,0 +1,237 @@
+/* SPDX-License-Identifier: GPL-3.0-only
+ * MATRIX integrated engine: exercise the actual MASHINA DSP, voice and MIDI
+ * paths, not a separate synth simulation. Native development only.
+ */
+#define main upstream_host_main
+#include "../hostsim.c"
+#undef main
+#include <assert.h>
+
+static uint8_t *read_bank(const char *path,size_t *size)
+{
+    FILE *f=fopen(path,"rb");
+    assert(f);
+    assert(!fseek(f,0,SEEK_END));
+    long n=ftell(f);
+    assert(n>0 && n<=MX_HEADER_BYTES+MX_MAX_PAYLOAD);
+    rewind(f);
+    uint8_t *bytes=malloc((size_t)n);
+    assert(bytes && fread(bytes,1,(size_t)n,f)==(size_t)n);
+    fclose(f);
+    *size=(size_t)n;
+    return bytes;
+}
+
+static voice_t *held(track_t *t,uint32_t note)
+{
+    for(unsigned i=0;i<NVOICE;++i)
+        if(t->v[i].active && t->v[i].gate && t->v[i].note==note) return &t->v[i];
+    return 0;
+}
+
+static unsigned active_count(void)
+{
+    unsigned n=0;
+    for(unsigned j=0;j<NPART;++j)
+        for(unsigned i=0;i<NVOICE;++i) if(trk[j].v[i].active) ++n;
+    return n;
+}
+
+static void note_event(unsigned ch,unsigned note,unsigned vel)
+{
+    unsigned st=vel?0x90u:0x80u;
+    midi_in_q[mi_w++%MQ]=(vel?0x09u:0x08u)|((st|ch)<<8)|(note<<16)|(vel<<24);
+}
+static uint64_t energy(const int32_t *o,unsigned n)
+{
+    uint64_t e=0;
+    for(unsigned i=0;i<n;++i) {
+        assert(o[i]>=-32768 && o[i]<=32767);
+        e+=(uint64_t)((int64_t)o[i]*o[i]);
+    }
+    return e;
+}
+static uint64_t render(unsigned blocks)
+{
+    int32_t o[2*CTL];
+    uint64_t e=0;
+    for(unsigned i=0;i<blocks;++i) { mix_block(o,CTL); e+=energy(o,2*CTL); }
+    return e;
+}
+static void set_matrix(track_t *t,unsigned preset)
+{
+    host_preset(t,ENGI_MATRIX,preset);
+    matrix_preset_extra(t,preset);
+    t->p[P_VOICE]=V_POLY;
+    t->p[P_LEVEL]=55;
+    t->p[P_ATK]=0; t->p[P_DEC]=20; t->p[P_SUS]=110; t->p[P_REL]=0;
+    t->p[P_DIST]=t->p[P_CHOR]=t->p[P_DLY]=t->p[P_REV]=0;
+    t->p[P_ED_FLT]=0;
+}
+
+/* Use the actual renderer with identical voice state and phase on each run.
+ * This isolates the individual synthesis controls, independent of mix history. */
+typedef struct { uint64_t energy, hash; } probe_result;
+static probe_result voice_probe(track_t *t, int cut,unsigned ax,unsigned bx,
+                            unsigned mix,int interval,int ymod, int shape,
+                            unsigned bank_a,unsigned bank_b)
+{
+    voice_t v={0};
+    matrix_note_on(t,&v);
+    v.pitch16=v.pitch_cur=60*16;
+    t->p[P_E0]=bank_a;t->p[P_E1]=bank_b;t->p[P_E2]=mix;
+    t->p[P_E4]=cut;t->p[P_E5]=0;t->p[P_FTYPE]=FT_LP;
+    t->p[P_E6]=ax;t->p[P_E7]=30;t->p[P_LN8]=bx;t->p[P_LN9]=70;
+    t->p[P_LN10]=interval;t->p[P_LN11]=ymod;t->p[P_E3]=0;
+    t->mo_cur=0;
+    uint64_t e=0, hash=1469598103934665603ull;
+    vmod_t m={.inc=pitch_inc(60*16),.pitch16=60*16,.amp0=32767,.amp1=32767,
+              .shape=shape,.envq15=32767};
+    for(unsigned k=0;k<128;++k) {
+        int32_t out[CTL]={0};
+        matrix_render(t,&v,out,CTL,&m);
+        for(unsigned i=0;i<CTL;++i) {
+            e+=(uint64_t)((int64_t)out[i]*out[i]);
+            hash=(hash^(uint32_t)out[i])*1099511628211ull;
+        }
+    }
+    /* Detuned/interval phase is independent of A's. */
+    assert(v.ph[0]==m.inc*(128u*CTL));
+    if(!interval) assert(v.ph[1]==0x40000000u+m.inc*(128u*CTL));
+    else assert(v.ph[1]!=0x40000000u+m.inc*(128u*CTL));
+    /* keep a deterministic fingerprint without claiming any audio quality */
+    return (probe_result){e,hash};
+}
+
+int main(int argc,char **argv)
+{
+    assert(argc==4);
+    matrix_blob files[3];
+    uint8_t *bytes[3];
+    for(unsigned i=0;i<3;++i) {
+        size_t n; bytes[i]=read_bank(argv[i+1],&n);
+        files[i]=(matrix_blob){bytes[i],n};
+    }
+    /* Atomic validation before publish, then immutable through playback. */
+    bytes[1][20]^=1;
+    assert(!matrix_bind_banks(files,3));
+    assert(!matrix_banks_bound && matrix_get_bank(0)==0);
+    bytes[1][20]^=1;
+    assert(matrix_bind_banks(files,3));
+    assert(!matrix_bind_banks(files,3)); /* cannot replace under sounding voices */
+    assert(matrix_get_bank(7)->payload==0);
+    assert(eng_ok(ENGI_MATRIX) && eng_vis(eng_rank(ENGI_MATRIX))==ENGI_MATRIX);
+    assert(!strcmp(ENGINES[ENGI_MATRIX]->name,"MATRIX"));
+    assert(param_desc_of(ENGI_MATRIX,P_LN10)->min==-24);
+    host_tracks_init();
+    song.g[G_ROUTE]=2;
+    mc_host=1; /* native simulation of dispatch across both logical cores */
+    gov_cap=24; /* deliberate host stress allowance, not a hardware promise */
+    for(unsigned i=0;i<NPART;++i) set_matrix(&trk[i],i%NELEM(MATRIX_PRESETS));
+    assert(!render_half_available(&trk[0]) && !render_half_set(0,RATE_22K));
+    assert(!render_half_set(0,RATE_11K));
+    assert(voice_weight(&trk[0])==8);
+    /* 6 independent receive channels, two notes per channel. */
+    for(unsigned i=0;i<NPART;++i) {
+        note_event(i,48+i,74);
+        note_event(i,60+i,108);
+    }
+    assert(render(100)>0);
+    for(unsigned i=0;i<NPART;++i) {
+        assert(held(&trk[i],48+i));
+        assert(held(&trk[i],60+i));
+        assert(held(&trk[i],48+i)->ph[0]!=0);
+        assert(!held(&trk[i],48+i)->vjit);
+    }
+    assert(active_count()==12);
+    voice_t *v=held(&trk[0],48), *v2=held(&trk[0],60);
+    trk[0].p[P_ED_SHP]=0;
+    trk[0].p[P_LD_SHP]=0;
+    trk[0].p[P_E6]=20;
+    trk[0].p[P_M1SRC]=MS_VEL;
+    trk[0].p[P_M1DST]=MD_SHP;
+    trk[0].p[P_M1AMT]=50;
+    assert(render(32)>0);
+    assert(v->s[4]%MX_PACK_BASE < v2->s[4]%MX_PACK_BASE);
+    trk[0].p[P_M1AMT]=0;
+    trk[0].p[P_LD_SHP]=50;
+    trk[0].p[P_LRATE]=100;
+    trk[0].p[P_LN11]=42;
+    trk[0].p[P_E6]=64;
+    assert(render(16)>0);
+    int32_t initial_x=v->s[4], initial_y=v->s[4]/MX_PACK_BASE;
+    unsigned moved_x=0,moved_y=0;
+    for(unsigned k=0;k<128;++k) {
+        render(1);
+        moved_x|=(v->s[4]%MX_PACK_BASE != initial_x%MX_PACK_BASE);
+        moved_y|=(v->s[4]/MX_PACK_BASE != initial_y);
+    }
+    assert(moved_x && moved_y && active_count()==12);
+    /* Bank change and pitch bend while notes are held. */
+    trk[0].p[P_E0]=2;
+    midi_event(0xe0,0,127,127);
+    assert(render(64)>0 && (v->s[7]&15)==2);
+    /* Note Off through MIDI releases every track. */
+    for(unsigned i=0;i<NPART;++i) {
+        note_event(i,48+i,0);
+        note_event(i,60+i,0);
+    }
+    render(2000);
+    assert(active_count()==0);
+    assert(render(256)==0);
+    /* Per-voice DSP controls all have observable, deterministic outcomes. */
+    probe_result a=voice_probe(&trk[0],127,3,80,0,0,0,64*256,0,1);
+    probe_result x=voice_probe(&trk[0],127,100,80,0,0,0,64*256,0,1);
+    assert(a.hash!=x.hash);
+    probe_result b=voice_probe(&trk[0],127,3,80,127,0,0,64*256,0,1);
+    probe_result b2=voice_probe(&trk[0],127,3,20,127,0,0,64*256,0,1);
+    assert(b.hash!=b2.hash);
+    probe_result both=voice_probe(&trk[0],127,3,80,64,0,0,64*256,0,1);
+    assert(both.hash!=a.hash && both.hash!=b.hash);
+    assert(voice_probe(&trk[0],127,3,80,64,12,0,64*256,0,1).hash!=both.hash);
+    assert(voice_probe(&trk[0],127,3,80,64,0,32,90*256,0,1).hash!=both.hash);
+    assert(!voice_probe(&trk[0],127,3,80,0,0,0,64*256,7,1).energy);
+    assert(!voice_probe(&trk[0],127,3,80,127,0,0,64*256,0,7).energy);
+    probe_result closed=voice_probe(&trk[0],0,100,80,0,0,0,64*256,0,1);
+    assert(x.energy && closed.energy*20 < x.energy);
+
+    /* Real ADSR attack and release rather than a constant test amplitude. */
+    set_matrix(&trk[0],0);
+    trk[0].p[P_ATK]=60;
+    trk[0].p[P_REL]=30;
+    trk[0].p[P_LD_SHP]=trk[0].p[P_ED_SHP]=0;
+    note_event(0,60,100);
+    render(1);
+    voice_t *attack=held(&trk[0],60);
+    assert(attack);
+    int32_t first=attack->env_out;
+    render(50);
+    assert(attack->env_out>first);
+    note_event(0,60,0);
+    render(1);
+    assert(attack->active && !attack->gate && attack->stage==3);
+    render(4000);
+    assert(!active_count() && !render(256));
+    /* Exercise the normal stereo mixer and all three effect buses. */
+    set_matrix(&trk[0],1);
+    trk[0].p[P_PAN]=-64;
+    trk[0].p[P_CHOR]=80; trk[0].p[P_DLY]=80; trk[0].p[P_REV]=80;
+    note_event(0,60,100);
+    assert(render(80)>0);
+    uint64_t c=0,d=0,r=0,l=0,right=0;
+    for(unsigned i=0;i<CTL;++i) {
+        c+=(uint64_t)((int64_t)send_c[i]*send_c[i]);
+        d+=(uint64_t)((int64_t)send_d[i]*send_d[i]);
+        r+=(uint64_t)((int64_t)send_r[i]*send_r[i]);
+        l+=(uint64_t)((int64_t)mix_l[i]*mix_l[i]);
+        right+=(uint64_t)((int64_t)mix_r[i]*mix_r[i]);
+    }
+    assert(c && d && r && l>right);
+    note_event(0,60,0);
+    render(128);
+    assert(!active_count());
+    assert(render(64)>0); /* live FX tails after the voice released */
+    printf("MATRIX integrated: 6 MIDI tracks, 12 host voices, per-voice velocity/LFO modulation, bank switching, independent oscillators, filter, ADSR, stereo/FX buses, FULL guard PASS\n");
+    for(unsigned i=0;i<3;++i) free(bytes[i]); /* after all rendering ends */
+    return 0;
+}

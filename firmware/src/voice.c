@@ -241,7 +241,11 @@ static __attribute__((noinline)) void track_filter(track_t *t, int32_t *out, uin
  * whole filter (track_filter). Its own function: the audio ISR's loop stays as it was */
 static __attribute__((noinline)) void track_post(track_t *t, const engine_t *e, int32_t *out, uint32_t n)
 {
-    if (e == &ENG_ANALOG)
+    if (e == &ENG_ANALOG
+#if MASHINA_MATRIX_DEV
+        || e == &ENG_MATRIX
+#endif
+        )
         track_filter(t, out, n, 1, t->p[P_E4], t->p[P_E5]);
     else
         track_filter(t, out, n, e == &ENG_LOFI, t->p[P_FCUT], t->p[P_FRES]);
@@ -392,6 +396,10 @@ static __attribute__((noinline)) uint32_t voice_weight(const track_t *t)
     switch(t->engine){
     case ENGI_LOFI: case ENGI_NOISE: return 3u;
     case ENGI_FM6: return 6u;
+#if MASHINA_MATRIX_DEV
+    /* Conservative host-only estimate; no rate discount or target claim. */
+    case ENGI_MATRIX: return 8u;
+#endif
     case ENGI_VOICE: case ENGI_BRASS: case ENGI_ATMOS: return 5u;
     case ENGI_DRUMAC: return 6u;
     case ENGI_DRUMIND: return 5u;

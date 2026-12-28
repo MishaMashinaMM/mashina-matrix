@@ -635,7 +635,11 @@ static int page_visible(uint32_t i)
     if (PAGES[i].fam == FAM_EDIT && PAGES[i].scope == SC_TRACK &&
         PAGES[i].title[0] == 'E' && /* EDIT 3, not DRUM-LAB's LEVELS 3 */
         PAGES[i].id[0] == P_LN8 && PAGES[i].id[1] == P_LN9)
-        return trk_eng(TSEL) == ENGI_INDUSTRIAL || trk_eng(TSEL) == ENGI_BRASS || trk_eng(TSEL) == ENGI_ATMOS;
+        return trk_eng(TSEL) == ENGI_INDUSTRIAL || trk_eng(TSEL) == ENGI_BRASS || trk_eng(TSEL) == ENGI_ATMOS
+#if MASHINA_MATRIX_DEV
+            || trk_eng(TSEL) == ENGI_MATRIX
+#endif
+            ;
     if (PAGES[i].scope == SC_TRACK && ((PAGES[i].id[0] >= P_LN0 && PAGES[i].id[0] <= P_LN7) ||
         (PAGES[i].id[0] >= P_LN8 && PAGES[i].id[0] <= P_LN11)))
         return trk_eng(TSEL) == ENGI_DRUM || trk_eng(TSEL) == ENGI_DRUMLAB ||
@@ -1411,6 +1415,9 @@ static void apply_preset_to(track_t *t, uint32_t pi)
         for (i = 0; i < 4u; i++)
             t->p[P_LN8 + i] = extra[i];
     }
+#if MASHINA_MATRIX_DEV
+    if (trk_eng(t) == ENGI_MATRIX) matrix_preset_extra(t, pi);
+#endif
     t->p[P_ED_FLT] = e->presets[pi].fenv;
     t->p[P_VOICE] = PR_MONO(&e->presets[pi]) ? V_LEGATO : V_POLY;   /* mono presets keep the legato feel */
     if (e == &ENG_FORMANT) {                          /* (0.8.5) VOICE's words: LANG, LYRIC (0: its vowels) */
