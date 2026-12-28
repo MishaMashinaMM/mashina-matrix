@@ -54,4 +54,12 @@ for gate in "${gates[@]}"; do
     fi
     grep -q 'MATRIX target storage and packaging remain locked' "$tmp/blocked.log"
 done
+# Reuse the target's exact source-level MMIO boundary audit locally.
+PYTHONPATH=tools python3 - <<'PY_AUDIT'
+import build
+errors=build.mmio_check()
+if errors:
+    raise SystemExit("\n".join(errors))
+print("MATRIX target MMIO source boundary audit PASS")
+PY_AUDIT
 echo "MATRIX complete firmware host syntax and all inherited storage gates PASS (not a target binary)"

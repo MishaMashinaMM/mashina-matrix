@@ -259,12 +259,12 @@ static void matrix_write_boot(void)
     draw_text_line(0,150,240,&AF_S,"OCT- CANCEL / 15 SEC",T_TEXT,T_BG,1);
     lcd_sync();
     mxw_consent consent={0};
-    uint32_t start=FM1_T4_CNT,play=1u<<panel.btn[B_PLAY];
+    uint32_t start=fm1_ticks(),play=1u<<panel.btn[B_PLAY];
     matrix_write_status=MXW_CANCELLED;
-    for(unsigned i=0;i<30000u && (uint32_t)(FM1_T4_CNT-start)<360000000u;++i) {
+    for(unsigned i=0;i<30000u && (uint32_t)(fm1_ticks()-start)<360000000u;++i) {
         fm1_wdt_feed();fm1_input_scan();
         if(fm1_in.buttons&(1u<<panel.btn[B_OCTDN]))break;
-        if(!mxw_confirm(&consent,fm1_in.buttons,fm1_in.notes,play,FM1_T4_CNT))continue;
+        if(!mxw_confirm(&consent,fm1_in.buttons,fm1_in.notes,play,fm1_ticks()))continue;
         lcd_fill(0,0,240,240,T_BG);
         draw_text_line(0,100,240,&AF_M,"TESTING FLASH",T_THEME,T_BG,1);
         draw_text_line(0,128,240,&AF_S,"DO NOT POWER OFF",T_TEXT,T_BG,1);
