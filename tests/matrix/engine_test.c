@@ -2,9 +2,7 @@
  * MATRIX integrated engine: exercise the actual MASHINA DSP, voice and MIDI
  * paths, not a separate synth simulation. Native development only.
  */
-#define main upstream_host_main
-#include "../hostsim.c"
-#undef main
+#include "matrix_host.h"
 #include <assert.h>
 #include "nor_fixture.h"
 static test_nor resident;
@@ -137,6 +135,39 @@ int main(int argc,char **argv)
     assert(!matrix_bind_resident(&store));
     assert(!matrix_bind_banks(files,3)); /* cannot replace under sounding voices */
     assert(matrix_get_bank(7)->payload==0);
+    assert(NENG_SHOWN==1 && GP[G_ENGSEL].def==ENGI_MATRIX);
+    for(unsigned i=0;i<NENGINES;++i) {
+        assert(eng_ok(i)==(i==ENGI_MATRIX));
+        assert(eng_live(i)==ENGI_MATRIX && eng_idx(i)==ENGI_MATRIX);
+        assert(eng_step(i,1)==ENGI_MATRIX && eng_step(i,-1)==ENGI_MATRIX);
+        if(i!=ENGI_MATRIX) {
+            assert(!ENGINES[i]->npresets && !ENGINES[i]->note_on && !ENGINES[i]->render);
+        }
+    }
+    for(unsigned i=0;i<NPART;++i)
+        assert(TRK_DEF[i][0]==ENGI_MATRIX && TRK_DEF[i][1]<NELEM(MATRIX_PRESETS));
+    const uint8_t xy[4]={P_E6,P_E7,P_LN8,P_LN9};
+    unsigned xy_found=0, visible=0, filters=0;
+    for(unsigned i=0;i<NPAGES;++i) {
+        if(matrix_edit_page(&PAGES[i])) {
+            visible++;
+            if(!strcmp(PAGES[i].title,"FILTER")) { assert(PAGES[i].id[1]==P_E4);filters++; }
+        }
+        if(PAGES[i].fam==FAM_EDIT && !strcmp(PAGES[i].title,"EDIT 2")) {
+            assert(!memcmp(PAGES[i].id,xy,4));
+            assert(PAGES[i].scope==SC_TRACK);
+            xy_found++;
+        }
+    }
+    assert(xy_found==1 && visible==6 && filters==1);
+    for(unsigned i=0;i<4;++i)
+        assert(param_desc_of(ENGI_MATRIX,xy[i])->max==127);
+    char slot_text[12];const char *unit;
+    param_format(&ENG_MATRIX.edit[0],0,slot_text,&unit);
+    assert(!strcmp(slot_text,"1") && !strcmp(unit,"SLOT"));
+    param_format(&ENG_MATRIX.edit[1],7,slot_text,&unit);
+    assert(!strcmp(slot_text,"8") && !strcmp(unit,"EMPTY"));
+    puts("MATRIX-only registry, six startup tracks, XY controls and one-based bank labels PASS");
     assert(eng_ok(ENGI_MATRIX) && eng_vis(eng_rank(ENGI_MATRIX))==ENGI_MATRIX);
     assert(!strcmp(ENGINES[ENGI_MATRIX]->name,"MATRIX"));
     assert(param_desc_of(ENGI_MATRIX,P_LN10)->min==-24);

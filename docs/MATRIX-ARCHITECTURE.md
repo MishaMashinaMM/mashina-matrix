@@ -50,7 +50,7 @@ A group of four 4x4 banks requires 98,368 bytes before directory, alignment or b
 
 Native tests compile under C11 with strict compiler warnings and UBSan. They check header/data integrity, exact size, dimension limits, interpolation at grid corners and cell centers, oscillator phase and repeat period, independent oscillators, dual mixing, pitch mip thresholds and out-of-band silence. A Python DFT test verifies DC, peak bounds and absent harmonics above the declared limit, within quantization tolerance. These are host unit tests; no target firmware has been compiled or flashed.
 
-## Stage 2 native integration
+## Stage 2 native integration (historical; superseded by Stage 4A)
 
 MATRIX is appended as experimental engine ID 21 under MASHINA_MATRIX_DEV; existing IDs and the default engine table remain unchanged. See [MATRIX-ENGINE.md](MATRIX-ENGINE.md) for the controls, startup bank binding, FULL-only dispatch and integration test coverage. No physical flash partition, project codec, USB descriptor, or production target build identity is changed in this stage. Device packaging is still blocked.
 
@@ -58,3 +58,7 @@ MATRIX is appended as experimental engine ID 21 under MASHINA_MATRIX_DEV; existi
 ## Stage 3 resident data
 
 The portable A/B store uses a distinct MXR1 metadata format and validates each MTR1 bank without buffering its payload. The read-only FAT32 adapter finds banks in /MATRIX and can replace one slot or the complete selected set. The native engine mounts immutable resident bytes after input sources are removed. See [storage design, capacity and hardware gate](MATRIX-STORAGE.md). No real-device write path is enabled.
+
+## Stage 4A dedicated firmware
+
+The active registry now contains only MATRIX. Eight complete legacy engine sources and all remaining legacy synthesis entry callbacks have been removed, as have the old factory import headers for these engines. Shared platform and UI paths still contain transitional retired IDs, patch/percussion helpers and old project codecs; those do not expose other playable engines. The next stage replaces this legacy storage/editor infrastructure and obtains a real target link map. Physical flash and OTA writes are compile-time blocked by default.

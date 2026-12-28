@@ -183,7 +183,7 @@ static __attribute__((noinline)) void tf_run(track_t *t, int32_t *out, uint32_t 
             out[i] = y;
         }
 #if !MASHINA_SYNTH_ONLY
-        if ((dx_xon & 1u) && (ENGINES[t->engine] == &ENG_DRUM || ENGINES[t->engine] == &ENG_DRUMLAB))
+        if ((dx_xon & 1u) && (&ENG_MATRIX == &ENG_DRUM || &ENG_MATRIX == &ENG_DRUMLAB))
             tf_sides(ti, &c, k, ft, was, on, n > CTL ? CTL : n);
 #endif
         tf_on[ti] = (uint8_t)on;
@@ -324,7 +324,7 @@ static volatile uint8_t gov_cap = 16u, gov_lite;
 static int mc_two(void); /* fx.c: actual dual-core availability */
 static uint32_t trk_nvoice(const track_t *t)
 {
-    uint32_t c = ENGINES[t->engine]->poly;
+    uint32_t c = ENG_MATRIX.poly;
 #if MASHINA_WEIGHTED_POLY && FELUCCA_NO_SEQUENCER
     /* Preserve the existing UNISON spread and level. FM6 POLY can use the
      * track's full generic slots, with engine state from its shared pool. */
@@ -333,13 +333,13 @@ static uint32_t trk_nvoice(const track_t *t)
          ((t->engine == ENGI_BRASS || t->engine == ENGI_VOICE) &&
           mc_two() && !LOAD_EFF())))
         c = NVOICE; /* heavy melodic engines: measured budget, not four slots */
-    if (!ENGINES[t->engine]->oneshot && t->p[P_VOICE] == V_UNISON &&
+    if (!ENG_MATRIX.oneshot && t->p[P_VOICE] == V_UNISON &&
         (!c || c > VOICE_LEGACY_SLOTS))
         c = VOICE_LEGACY_SLOTS;
 #endif
     if (LOAD_EFF() && t->engine == ENGI_FM6 && c > LITE_FM6_POLY)
         c = LITE_FM6_POLY;
-    if (sys_load == LOAD_ECO && !ENGINES[t->engine]->oneshot && (!c || c > ECO_POLY))
+    if (sys_load == LOAD_ECO && !ENG_MATRIX.oneshot && (!c || c > ECO_POLY))
         c = ECO_POLY;
     return c && c < NVOICE ? c : NVOICE;
 }
@@ -347,7 +347,7 @@ static uint32_t trk_nvoice(const track_t *t)
 /* the part's voice mode: P_VOICE, POLY for an engine of hits (engine_t.oneshot: DRUM) */
 static uint32_t trk_vmode(const track_t *t)
 {
-    return ENGINES[t->engine]->oneshot ? V_POLY : (uint32_t)t->p[P_VOICE];
+    return ENG_MATRIX.oneshot ? V_POLY : (uint32_t)t->p[P_VOICE];
 }
 
 /* ------------------------------------------------- the shared voice budget --- */
@@ -392,37 +392,7 @@ static uint32_t voice_ref_cap(void)
  * crossfade can change those paths, so retain the original weight then. */
 static __attribute__((noinline)) uint32_t voice_weight(const track_t *t)
 {
-    const int16_t *p=t->p;
-    switch(t->engine){
-    case ENGI_LOFI: case ENGI_NOISE: return 3u;
-    case ENGI_FM6: return 6u;
-#if MASHINA_MATRIX_DEV
-    /* Conservative host-only estimate; no rate discount or target claim. */
-    case ENGI_MATRIX: return 8u;
-#endif
-    case ENGI_VOICE: case ENGI_BRASS: case ENGI_ATMOS: return 5u;
-    case ENGI_DRUMAC: return 6u;
-    case ENGI_DRUMIND: return 5u;
-    case ENGI_ANALOG:
-        /* Only a single plain triangle/sine oscillator, no wave morph,
-         * filter extension, noise or drive. Smoothing can outlast an edit. */
-        if ((p[P_E0]!=2 && p[P_E0]!=3) || p[P_E2] || p[P_E3] ||
-            p[P_E6] || p[P_FTYPE] || p[P_MORPH] || t->mo_cur || t->mo_prev ||
-            p[P_LD_SHP] || p[P_ED_SHP])
-            return VOICE_REF_COST;
-        break;
-    case ENGI_INDUSTRIAL:
-        /* CRUSH period >=4 with FEED off: the optimized renderer evaluates
-         * only held samples plus the final pre-hold state for live edits. */
-        if (p[P_E4]<54 || p[P_E5]) return VOICE_REF_COST;
-        break;
-    default: return VOICE_REF_COST;
-    }
-    if (t->xf_on || t->eng_req!=t->engine) return VOICE_REF_COST;
-    for (uint32_t k=0;k<NMSLOT;k++)
-        if (p[P_M1SRC+3u*k] && p[P_M1DST+3u*k] && p[P_M1AMT+3u*k])
-            return VOICE_REF_COST;
-    return 3u;
+    (void)t;return 8u; /* Conservative provisional FULL-only MATRIX weight. */
 }
 /* Completed render is evidence. Only the four engines with unconditional
  * CTL half-rate paths can reserve their rate discount before rendering.
@@ -596,7 +566,7 @@ static uint32_t voice_victim(const track_t *self, int soft, track_t **pp)
             int quieter=0;
             if(best<NVOICE && c==cat){
                 const voice_t *old=&(*pp)->v[best];
-                if(c==1u && !ENGINES[t->engine]->ownenv && !ENGINES[(*pp)->engine]->ownenv &&
+                if(c==1u && !ENG_MATRIX.ownenv &&
                    v->env_out!=old->env_out) quieter=v->env_out<old->env_out;
                 else quieter=(int32_t)(v->age-old->age)<0;
             }
@@ -639,8 +609,8 @@ static int voice_drop_fade(int emergency,const voice_t *exclude)
         for(uint32_t i=0;i<NVOICE;i++){
             voice_t *v=&t->v[i];
             if(v==exclude||!v->active||v->stage!=4u)continue;
-            if(!emergency&&(ENGINES[t->engine]->ownenv||v->env_out>=104))continue;
-            uint32_t r=ENGINES[t->engine]->ownenv?32767u:(uint32_t)clamp(v->env_out,0,32767);
+            if(!emergency&&(ENG_MATRIX.ownenv||v->env_out>=104))continue;
+            uint32_t r=ENG_MATRIX.ownenv?32767u:(uint32_t)clamp(v->env_out,0,32767);
             if(!best||r<rank){best=v;rank=r;}
         }
     }
@@ -845,7 +815,7 @@ static void glide_from(voice_t *v)
 }
 static __attribute__((noinline)) void glide_from_trk(const track_t *t, voice_t *v)   /* (a legato note, a chord glide) */
 {
-    if (ENGINES[t->engine % NENGINES] == &ENG_FORMANT)
+    if (&ENG_MATRIX == &ENG_FORMANT)
         glide_from(v);
 }
 
@@ -871,12 +841,12 @@ static void glide_set(track_t *t, voice_t *v, int glide)
  * sequence, MIDI, the ARP alike; recorded as played: it was the keys' alone, the sequence did not follow). Kits: none */
 static int32_t trk_trans(const track_t *t)
 {
-    const engine_t *e = ENGINES[t->engine % NENGINES];
+    const engine_t *e = &ENG_MATRIX;
     return e->oneshot || e->keys ? 0 : t->p[P_TRANS];
 }
 static void voice_start(track_t *t, voice_t *v, uint32_t note, uint32_t vel, int glide)
 {
-    const engine_t *e = ENGINES[t->engine];
+    const engine_t *e = &ENG_MATRIX;
     int sounding = v->active && v->stage != 0;
     uint32_t ph0 = v->ph[0], ph1 = v->ph[1], ph2 = v->ph[2];
     int32_t s0 = v->s[0], s1 = v->s[1], s4 = v->s[4], s5 = v->s[5], s6 = v->s[6], s7 = v->s[7];
@@ -934,8 +904,7 @@ static void voice_start(track_t *t, voice_t *v, uint32_t note, uint32_t vel, int
             v->s[6] = s6;
         if (keep & 0x80u)
             v->s[7] = s7;
-        if (e == &ENG_LOFI && t->p[P_LRTRG] && t->p[P_E1] >= RW_BYTE)   /* (0.6.12) RTRG: BYTE's / FLOAT's time from 0 */
-            v->ph[0] = v->ph[1] = 0;
+
     }
 }
 
@@ -959,7 +928,7 @@ static void mono_play(track_t *t, uint32_t note, uint32_t vel, int retrig, int g
 #endif                                   /* no room for this extra UNISON voice */
             /* level: about the same sum for 8 or 4 voices at random phases */
             voice_start(t, v, note, nv >= VOICE_LEGACY_SLOTS ? vel * 36u / 100u : nv > 1u ? vel / 2u : vel, glide);
-            if (nv > 1u && i && !ENGINES[t->engine]->sampled) {   /* random start phases: */
+            if (nv > 1u && i && !ENG_MATRIX.sampled) {   /* random start phases: */
                 static uint32_t seed = 0x1234567u;          /* in phase they stack, evenly spread they cancel */
                 seed = seed * 1664525u + 1013904223u;
                 v->ph[0] += seed;
@@ -976,7 +945,7 @@ static void mono_play(track_t *t, uint32_t note, uint32_t vel, int retrig, int g
             if (vel > v->vel && nv == 1u)
                 v->vel = (uint8_t)vel;
             /* (0.9.8) VOICE singing words: a legato note glides a little even with GLIDE 0 (a singer's ~60 ms) */
-            glide_set(t, v, glide ? glide : ENGINES[t->engine % NENGINES] == &ENG_FORMANT && t->p[P_VLANG] ? 2 : 0);
+            glide_set(t, v, glide ? glide : &ENG_MATRIX == &ENG_FORMANT && t->p[P_VLANG] ? 2 : 0);
         }
     }
     t->mono_note = (uint8_t)note;
@@ -1211,7 +1180,7 @@ static void trk_note_on_raw(track_t *t, uint32_t note, uint32_t vel)
         t->mono_note = 0;
         if(!v)return; /* no safe admission slot under weighted pressure */
         v->fine = 0;
-        voice_start(t, v, note, vel, t->p[P_GLIDE] != 0 && !ENGINES[t->engine]->oneshot);
+        voice_start(t, v, note, vel, t->p[P_GLIDE] != 0 && !ENG_MATRIX.oneshot);
         return;
     }
     {
@@ -1299,7 +1268,7 @@ static void trk_note_off_raw(track_t *t, uint32_t note)
             /* One-shot percussion owns its decay, including hits whose Note
              * Off arrives before their first audio block. Melodic release,
              * explicit choke and panic retain their existing behavior. */
-            if (!ENGINES[t->engine]->oneshot)
+            if (!ENG_MATRIX.oneshot)
                 t->v[i].stage = 3;
         }
 }
@@ -1378,23 +1347,22 @@ static uint32_t xf_held(const track_t *t, uint8_t *nt, uint8_t *vl)   /* the not
 }
 static void engine_block(track_t *t)
 {
+    t->eng_req = ENGI_MATRIX;
     uint32_t i, any = 0;
     if (!t->xf_on && t->eng_req == t->engine && !eng_kit(t->engine)) {   /* a list value changed while it sounds */
-        const engine_t *e = ENGINES[t->engine % NENGINES];
+        const engine_t *e = &ENG_MATRIX;
         for (i = 0; i < 8u; i++) {                      /* (0.9.16) only a value that changed, then followed (pe_old:
                                                          * the last value heard): until 0.9.15 the engine's desc for all 8
                                                          * of every part, every block, stopped too (six engines' code a
                                                          * block: on the FM-1 most of PROFILE's SEQUENCER at rest) */
             const param_desc_t *d;
-            uint32_t k;
             if (t->p[P_E0 + i] == t->pe_old[i])
                 continue;
             d = e->desc ? e->desc(t, i) : 0;
             d = d ? d : &e->edit[i];
             /* (0.9.17) a value with names: only a new name dips; VOICE's THEME and LOOP never (the words, not the
              * sound: a THEME swept dipped at every one of its values, a held note crackling) */
-            if (d->fmt == F_ENUM || (d->names && !(d >= FMT_WDESC && d < FMT_WDESC + 8) &&
-                                     name_of(d, t->p[P_E0 + i], &k) != name_of(d, t->pe_old[i], &k)))
+            if (d->fmt == F_ENUM)
                 break;
             t->pe_old[i] = t->p[P_E0 + i];
         }
@@ -1561,7 +1529,7 @@ static vmod_t voice_split_mod[NVOICE];
 static int32_t voice_split_out[CTL];
 static void voice_split_render(track_t *t, int32_t *out, uint32_t n, uint32_t mask)
 {
-    const engine_t *e = ENGINES[t->engine];
+    const engine_t *e = &ENG_MATRIX;
     for (uint32_t i=0;i<NVOICE;i++)
         if ((mask >> i) & 1u)
             e->render(t, &t->v[i], out, n, &voice_split_mod[i]);
@@ -1598,7 +1566,7 @@ static int render_half_set(uint32_t k,int enabled)
 #endif
 static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
 {
-    const engine_t *e = ENGINES[t->engine];
+    const engine_t *e = &ENG_MATRIX;
     const int16_t *p = t->p;
     uint32_t i;
     int32_t lfo = mulq15(t->lfo_val, t->lfo_fade);
@@ -1615,7 +1583,7 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
     int32_t tune = cents >= 0 ? cents * 16 / 100 : -((-cents * 16 + 99) / 100);
     int32_t tune_fine = (cents * 16 - tune * 100) * 2367 / 16000;
     int32_t bend, bend16, bend_fine;
-    if (ENGINES[eng_idx(t->eng_req)] == &ENG_DRUM) {
+    if ((&ENG_MATRIX) == &ENG_DRUM) {
         midi_bend_q8[ti] = midi_bend_target[ti] = 0;
     } else {
         int32_t d = midi_bend_target[ti] - midi_bend_q8[ti];

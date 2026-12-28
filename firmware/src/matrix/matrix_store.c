@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "matrix_store.h"
+#ifndef MATRIX_FREESTANDING
 #include <string.h>
+#endif
 
 #define MXR_HEADER 128u
 #define MXR_CRC 124u

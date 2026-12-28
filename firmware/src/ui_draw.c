@@ -1344,9 +1344,7 @@ static void draw_engine_edit_footer(void)
     else if (PAGES[ui.page].fam == FAM_FX)
         group = "EFFECTS";
     else
-        group = str_eq(page, "FOCUS") ? "FOCUS" :
-                str_eq(page, "EDIT 1") || str_eq(page, "EDIT 2") ||
-                str_eq(page, "EDIT 3") ? "SOUND" : "TONE";
+        group = PAGES[ui.page].fam==FAM_EDIT ? "MATRIX" : "VOICE";
     str_cpy(pos, page, sizeof pos);
     /* Group position already appears as the numeral in DELAY 2/3:
      * show DELAY 2, and reserve the far right for the full chain index. */
@@ -1574,17 +1572,70 @@ static void engine_columns(void)
     fmt_int(val, (int32_t)cur + 1);
     str_cpy(u, "/", 8);
     fmt_int(u + 1, (int32_t)total);
-    draw_column(0, "ENG", e == ENGI_DRUMLAB ? "D-LAB" : ENGINES[e]->name, "", VAL(0u), (int32_t)eng_rank(e) * 1000 / (NENG_SHOWN > 1 ? NENG_SHOWN - 1 : 1),
-                engine_icon(ENGINES[e]->name));
+    draw_column(0, "SYNTH", "MATRIX", "", T_VALUE, -1, ICON_NONE);
     draw_column(1, "No.", val, u, VAL(1u), total > 1u ? (int32_t)(cur * 1000u / (total - 1u)) : 0, ICON_NONE);
     draw_column(2, "FAV", preset_favorite() ? "ON" : "OFF", "", VAL(2u), -1, ICON_X_STAR);
     draw_column(3, "", "", "", T_THEME, -1, ICON_NONE);
+}
+/* Two independent morph maps, sized to the actual bank dimensions.
+ * Only redraw the changed panel; the two local canvases fit CV_MAX. */
+static uint32_t matrix_xy_sig[2];
+static void matrix_xy_panel(unsigned lane)
+{
+    const track_t *t=TSEL;
+    unsigned slot=(unsigned)clamp(t->p[lane?P_E1:P_E0],0,MX_STORE_SLOTS-1);
+    int x=clamp(t->p[lane?P_LN8:P_E6],0,127);
+    int y=clamp(t->p[lane?P_LN9:P_E7],0,127);
+    const mx_bank *bank=matrix_get_bank(slot);
+    unsigned w=bank&&bank->payload?bank->width:0;
+    unsigned h=bank&&bank->payload?bank->height:0;
+    uint32_t sig=1u+slot+8u*(unsigned)x+1024u*(unsigned)y+
+                 131072u*w+2097152u*h+(uint32_t)song.sel*33554432u;
+    if (!ui.force && matrix_xy_sig[lane]==sig) return;
+    matrix_xy_sig[lane]=sig;
+    cv_begin(115,190,T_BG);
+    cv_rect(1,1,113,188,T_SURF);
+    char label[16];
+    str_cpy(label,lane?"OSC B / SLOT ":"OSC A / SLOT ",sizeof label);
+    fmt_int(label+str_len(label),(int32_t)slot+1);
+    cv_text_in(3,6,109,&AF_S,label,T_TEXT,T_SURF);
+    if (w>=2 && h>=2) {
+        fmt_int(label,(int32_t)w);str_cpy(label+str_len(label),"x",3);
+        fmt_int(label+str_len(label),(int32_t)h);
+        cv_text_in(3,24,109,&AF_S,label,T_MID,T_SURF);
+        for(unsigned i=0;i<w;++i) {
+            int32_t gx=13+88*(int32_t)i/(int32_t)(w-1u);
+            cv_line(gx,48,gx,136,T_MID);
+        }
+        for(unsigned j=0;j<h;++j) {
+            int32_t gy=136-88*(int32_t)j/(int32_t)(h-1u);
+            cv_line(13,gy,101,gy,T_MID);
+            for(unsigned i=0;i<w;++i) {
+                int32_t gx=13+88*(int32_t)i/(int32_t)(w-1u);
+                cv_rect(gx-1,gy-1,3,3,T_TEXT);
+            }
+        }
+        int32_t cx=13+88*x/127,cy=136-88*y/127;
+        cv_rect(cx-3,cy-3,7,7,T_THEME);
+    } else {
+        cv_text_in(3,79,109,&AF_M,"EMPTY",T_DIM,T_SURF);
+    }
+    str_cpy(label,"X ",sizeof label);fmt_int(label+2,(x*100+63)/127);
+    str_cpy(label+str_len(label),"%",3);
+    cv_text_in(3,148,109,&AF_M,label,T_VALUE,T_SURF);
+    str_cpy(label,"Y ",sizeof label);fmt_int(label+2,(y*100+63)/127);
+    str_cpy(label+str_len(label),"%",3);
+    cv_text_in(3,169,109,&AF_M,label,T_VALUE,T_SURF);
+    cv_blit(lane?122:3,28);
 }
 static void draw_columns(void)
 {
     uint32_t c;
     char val[12];
     const char *unit;
+    if (!ui.home && cur_page()->fam==FAM_EDIT && str_eq(cur_page()->title,"EDIT 2")) {
+        matrix_xy_panel(0); matrix_xy_panel(1); return;
+    }
     (void)motion_mask(song.sel, card_mot_mask);       /* (PLAY OFF: no scan) */
     if (home_macros()) {                                /* (0.8.5) HOME's MACROS / ROUTES: M1..M4, 0..100 % */
         static const char *const M[4] = {"M1", "M2", "M3", "M4"};
@@ -1928,7 +1979,7 @@ static void draw_columns(void)
             }
         }
         draw_column(0, "No.", val, "", VAL(0u), -1, ICON_NONE);
-        draw_column(1, "ENG", TSEL->eng_req == ENGI_DRUMLAB ? "D-LAB" : ENGINES[TSEL->eng_req]->name, "", VAL(1u), -1, engine_icon(ENGINES[TSEL->eng_req]->name));
+        draw_column(1, "SYNTH", "MATRIX", "", T_VALUE, -1, ICON_NONE);
         draw_column(2, "FAV", preset_favorite() ? "ON" : "OFF", "", VAL(2u), -1, ICON_X_STAR);
         draw_column(3, "BANK", N_BROWSE_BANK[browse_bank], "", VAL(3u), -1, ICON_X_FOLDER);
         return;
@@ -2196,69 +2247,18 @@ static void draw_columns(void)
 }
 
 
-/* MASHINA power-on identity. Keep the actual release version on the
- * splash (v0.9, v11.2, etc.), even when an emulator build attaches a
- * development suffix such as "-atmos" to FELUCCA_VERSION. */
+/* MATRIX identity: a grid of waveform nodes and a morph cursor. */
 #define SPL_HOLD 1700u
-/* MASHINA's abstract mechanism mark: eight orange gear teeth and
- * asymmetric machined segments around a hollow bearing. No crossed spokes.
- * Entirely rendered in the existing orange / grayscale UI palette. The
- * 76px glyph is self-contained, static and requires no external assets. */
-static void splash_cog(void)
+static void splash_matrix(void)
 {
-    int32_t x, y;
-    cv_begin(76, 76, T_BG);
-    for (y = -37; y <= 37; y++)
-        for (x = -37; x <= 37; x++) {
-            int32_t ax = x < 0 ? -x : x, ay = y < 0 ? -y : y;
-            int32_t r2 = x * x + y * y;
-            int32_t delta = ax > ay ? ax - ay : ay - ax;
-            int32_t tooth = ax <= 7 || ay <= 7 || delta <= 6;
-            uint16_t col = T_BG;
-
-            /* Strong orange rim and eight broad teeth: the recognisable cog. */
-            if (r2 >= 25 * 25 && r2 <= 30 * 30)
-                col = T_VALUE;
-            if (tooth && r2 >= 28 * 28 && r2 <= 36 * 36)
-                col = T_VALUE;
-
-            /* Deep recess, with isolated curved machinery plates. Deliberate
-             * breaks between plates remove any plus/cross silhouette. */
-            if (r2 >= 16 * 16 && r2 <= 23 * 23) {
-                if (x < -4 && y < -3)
-                    col = T_TEXT;               /* brushed-metal upper arc */
-                else if (x < -4 && y > 5)
-                    col = T_MID;                /* softer lower arc */
-                else if (x > 6 && y < -4)
-                    col = T_MID;                /* upper-right instrument dial */
-                else if (x > 4 && y > 5)
-                    col = T_TEXT;               /* asymmetrical lower plate */
-            }
-            /* Second smaller broken ring, offset from the outer segments. */
-            if (r2 >= 13 * 13 && r2 <= 15 * 15 &&
-                ((x < -5 && y > -2) || (x > 5 && y < 0)))
-                col = T_MID;
-
-            /* Three gray rivets following the upper-right circular plate. */
-            if ((x - 8) * (x - 8) + (y + 20) * (y + 20) <= 4 ||
-                (x - 16) * (x - 16) + (y + 15) * (y + 15) <= 4 ||
-                (x - 21) * (x - 21) + (y + 7) * (y + 7) <= 4)
-                col = T_TEXT;
-            /* Three diagonal vent cuts make the lower-right segment feel
-             * mechanical rather than emblematic or heraldic. */
-            if (x >= 8 && x <= 22 && y >= 9 && y <= 24 &&
-                (x + y == 29 || x + y == 33 || x + y == 37))
-                col = T_BG;
-
-            /* Central orange bearing is a ring with a hollow black core. */
-            if (r2 <= 11 * 11)
-                col = T_BG;
-            if (r2 >= 7 * 7 && r2 <= 11 * 11)
-                col = T_VALUE;
-            if (col != T_BG)
-                cv_pset(x + 38, y + 38, col);
-        }
-    cv_blit(82, 64);
+    cv_begin(76,76,T_BG);
+    for (int i=0;i<5;++i) {
+        cv_line(8+i*15,8,8+i*15,68,T_MID);
+        cv_line(8,8+i*15,68,8+i*15,T_MID);
+        for (int j=0;j<5;++j) cv_rect(6+15*i,6+15*j,5,5,T_TEXT);
+    }
+    cv_rect(36,19,7,7,T_THEME);
+    cv_blit(82,64);
 }
 static void draw_splash(void)
 {
@@ -2271,9 +2271,9 @@ static void draw_splash(void)
     }
     version[i] = 0;
     lcd_fill(0, 0, 240, 240, T_BG);
-    draw_text_box(0, 24, 240, &AF_L, "MASHINA", T_VALUE, 1);
-    splash_cog();
-    draw_text_box(0, 146, 240, &AF_M, "FM1 PERFORMANCE FW", T_TEXT, 1);
+    draw_text_box(0, 24, 240, &AF_L, "MATRIX", T_VALUE, 1);
+    splash_matrix();
+    draw_text_box(0, 146, 240, &AF_M, "2D WAVETABLE SYNTH", T_TEXT, 1);
     draw_text_box(0, 178, 240, &AF_X, "based on Jiant by Juan Jiant", T_MID, 1);
     draw_text_box(0, 193, 240, &AF_X, "Misha Mashina", T_MID, 1);
     draw_text_box(0, 220, 240, &AF_X, version, T_DIM, 1);

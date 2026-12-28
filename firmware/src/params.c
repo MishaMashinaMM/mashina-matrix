@@ -73,8 +73,9 @@ static const char *const N_MDST[] = {"OFF", "PITCH", "CUT", "SHP", "AMP", "PAN",
                                      "D.TIM", "D.FB", "D.TON", "D.MIX", "R.SIZ", "R.DMP", "C.RAT", "C.DEP"};   /* (0.7.0) the FX buses'
                                                          * globals (DELAY TIME FDBK TONE MIX, REVERB SIZE DAMP, CHORUS RATE
                                                          * DEPTH): mod.c macro_master, fx.c GFX() */
-static const char *const N_ENGNAME[] = {"ANALOG", "-", "PHASE", "LOFI", "-", "VOICE", "-", "WHEEL", "-", "-",
-                                             "DRUM", "NOISE", "FM6", "-", "ANIMAL", "DRUM-LAB", "INDUSTRIAL", "BRASS"};   /* Stage 20B: keep G_ENGSEL's enum aligned with ENGINES[15]. */
+static const char *const N_ENGNAME[NENGINES] = {
+    "-","-","-","-","-","-","-","-","-","-","-","-","-","-","-","-","-","-","-","-","-","MATRIX"
+};   /* Stage 20B: keep G_ENGSEL's enum aligned with ENGINES[15]. */
 
 #define PD(l, f, mn, mx, df) {l, f, mn, mx, df, 0, 0}
 #define PE(l, n, df) {l, F_ENUM, 0, (int16_t)(sizeof(n) / sizeof(n[0]) - 1), df, n, 0}
@@ -193,7 +194,7 @@ static const param_desc_t GP[G_COUNT] = {
     [G_DJF] = PD("DJ FILT", F_BIPCT, -64, 63, 0),   /* (0.9.1) the master DJ FILTER: 0 off, - low-pass, + high-pass (fx.c) */
     [G_LOAD] = PE("LOAD", N_GO, 0),
     [G_SAVE] = PE("SAVE", N_GO, 0),
-    [G_ENGSEL] = PE("ENG", N_ENGNAME, 0),
+    [G_ENGSEL] = PE("ENG", N_ENGNAME, ENGI_MATRIX),
     [G_CLIP] = PD("CLIP", F_PCT, 0, 100, 0),     /* the master clipper: drive x1 .. x4 into the soft clip */
     [G_CLRSEQ] = PE("CLRSQ", N_GO, 0),
     [G_INITSND] = PE("INIT", N_GO, 0),
@@ -265,7 +266,7 @@ static const param_desc_t GP[G_COUNT] = {
 
 static const param_desc_t LOFI_RTRG = {"RTRG", F_ONOFF, 0, 1, 0, 0, 0};   /* (0.6.12) P_LRTRG on a LOFI track */
 static const param_desc_t TRK_CHANCE = {"CHANCE", F_PCTINV, 0, 127, 0, 0, 0};   /* (0.6.37) P_TCHAN: 0 = 100 % */
-static const param_desc_t MORPH_DESC = {"MORPH", F_PCT, 0, 127, 0, 0, 0};   /* (0.6.45) P_MORPH */
+static const param_desc_t MORPH_DESC = {"Y SHIFT", F_PCT, 0, 127, 0, 0, 0};   /* (0.6.45) P_MORPH */
 static const param_desc_t DXIMG_DESC = {"IMAGE", F_INT, 0, 127, 0, 0, 0};       /* (0.6.48) P_DXIMG */
 static const char *const N_MUTBARS[] = {"OFF", "1", "2", "4", "8", "16", "32"};
 static const char *const N_MUTMODE[] = {"ORBIT", "DRIFT"};
@@ -290,25 +291,9 @@ static const param_desc_t *track_desc(const track_t *t, uint32_t id)
 {
     if (id == MOT_DJF)                                /* (0.9.1) a DJ FILTER record (motion.c): the global's */
         return &GP[G_DJF];
-    if ((id == P_VLANG || id == P_VLYR) && ENGINES[eng_idx(t->eng_req)] == &ENG_FORMANT)
-        return id == P_VLANG ? &VLANG_DESC : &VLYR_DESC;
-    if (t->eng_req == ENGI_INDUSTRIAL && id >= P_LN8 && id <= P_LN11)
-        return &INDUSTRIAL_EXTRA[id - P_LN8];
-    if (t->eng_req == ENGI_BRASS && id >= P_LN8 && id <= P_LN11)
-        return &BRASS_EXTRA[id - P_LN8];
-    if (t->eng_req == ENGI_ATMOS && id >= P_LN8 && id <= P_LN11)
-        return &ATMOS_EXTRA[id - P_LN8];
-#if MASHINA_MATRIX_DEV
-    if (t->eng_req == ENGI_MATRIX && id >= P_LN8 && id <= P_LN11)
-        return &MATRIX_EXTRA[id - P_LN8];
-#endif
-    if (id >= P_E0 && id <= P_E7) {                   /* the engine asked for (t->engine follows after a fade) */
-        const engine_t *e = ENGINES[eng_idx(t->eng_req)];
-        const param_desc_t *d = e->desc ? e->desc(t, id - P_E0) : 0;   /* a mode-dependent label / names */
-        return d ? d : &e->edit[id - P_E0];
-    }
-    if (id == P_LRTRG && ENGINES[eng_idx(t->eng_req)] == &ENG_LOFI)   /* (0.6.12) LOFI's RTRG in DIGITAL's slot */
-        return &LOFI_RTRG;
+    (void)t;
+    if (id >= P_LN8 && id <= P_LN11) return &MATRIX_EXTRA[id-P_LN8];
+    if (id >= P_E0 && id <= P_E7) return &ENG_MATRIX.edit[id-P_E0];
     if (id == P_TCHAN)   /* (0.6.37) SHIFT's CHANCE */
         return &TRK_CHANCE;
         switch (id) {
@@ -337,17 +322,9 @@ static const param_desc_t *track_desc(const track_t *t, uint32_t id)
  * only; range and default are the same): what the editor protocol, user presets and projects use */
 static const param_desc_t *param_desc_of(uint32_t e, uint32_t id)
 {
-    if (e == ENGI_INDUSTRIAL && id >= P_LN8 && id <= P_LN11)
-        return &INDUSTRIAL_EXTRA[id - P_LN8];
-    if (e == ENGI_BRASS && id >= P_LN8 && id <= P_LN11)
-        return &BRASS_EXTRA[id - P_LN8];
-    if (e == ENGI_ATMOS && id >= P_LN8 && id <= P_LN11)
-        return &ATMOS_EXTRA[id - P_LN8];
-#if MASHINA_MATRIX_DEV
-    if (e == ENGI_MATRIX && id >= P_LN8 && id <= P_LN11)
-        return &MATRIX_EXTRA[id - P_LN8];
-#endif
-    return id >= P_E0 && id <= P_E7 ? &ENGINES[e]->edit[id - P_E0] : &TP[id];
+    (void)e;
+    if (id>=P_LN8 && id<=P_LN11) return &MATRIX_EXTRA[id-P_LN8];
+    return id>=P_E0 && id<=P_E7 ? &ENG_MATRIX.edit[id-P_E0] : &TP[id];
 }
 
 /* a retired F_ENUM value kept as an alias (the sample engines' SET / SRC aliases left with them in JIANT): none now.
@@ -389,8 +366,6 @@ static int32_t enum_step(const param_desc_t *d, int32_t from, int32_t v)
  * -> the shown order of d's values (index: position, entry: value), 0 = the values' own order */
 static const uint8_t DIV_ORDER[10] = {9, 8, 7, 6, 0, 1, 4, 2, 5, 3};   /* 4BAR 2BAR 1/1 1/2 1/4 1/8 8T 1/16 16T 1/32 */
 static const uint8_t SLDIV_ORDER[6] = {0, 3, 1, 4, 2, 5};              /* 1/8 8T 1/16 16T 1/32 32T */
-static const uint8_t RWAVE_ORDER[7] = {5, 6, 0, 1, 2, 3, 4};   /* (JIANT 0.4) LOFI's WAVE: BYTE first (0.5.1: FLOAT
-                                                         * next), then PLS .. WRAM */
 static const uint8_t DTIME_ORDER[NELEM(N_DTIME)] = {9, 8, 7, 6, 0, 1, 4, 2, 5, 3, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57,
                                                  58, 59, 60, 61, 62
 #if DLY_LEN >= 65536u
@@ -402,8 +377,7 @@ static const uint8_t DTIME_ORDER[NELEM(N_DTIME)] = {9, 8, 7, 6, 0, 1, 4, 2, 5, 3
                                                          * then the free times, short to long */
 static const uint8_t *enum_order(const param_desc_t *d)
 {
-    return d->names == N_DIV ? DIV_ORDER : d->names == N_SLDIV ? SLDIV_ORDER : d->names == N_DTIME ? DTIME_ORDER :
-           d->names == N_RWAVE ? RWAVE_ORDER : 0;
+    return d->names == N_DIV ? DIV_ORDER : d->names == N_SLDIV ? SLDIV_ORDER : d->names == N_DTIME ? DTIME_ORDER : 0;
 }
 static int32_t enum_rank(const param_desc_t *d, int32_t v)   /* v's place in the shown order (+ min): the gauges */
 {
@@ -448,6 +422,12 @@ static void param_format(const param_desc_t *d, int32_t v, char *val, const char
 {
     *unit = "";
     fmt_named = d->fmt == F_ENUM;
+    if (d == &ENG_MATRIX.edit[0] || d == &ENG_MATRIX.edit[1]) {
+        fmt_int(val,clamp(v,0,MX_STORE_SLOTS-1)+1);
+        const mx_bank *bank=matrix_get_bank((unsigned)clamp(v,0,MX_STORE_SLOTS-1));
+        *unit = bank&&bank->payload?"SLOT":"EMPTY";
+        return;
+    }
     if (d == &FMT_WDESC[0] && v <= 0) {                 /* (0.8.5) VOICE's words: POS 0, each note the next */
         str_cpy(val, "AUTO", 6);
         fmt_named = 1;
@@ -655,8 +635,8 @@ static const page_t PAGES[] = {
                                                          * 0.7.6: ALL TR, the global, where TRANS was: SCL 2 gone) */
     {"CHORD", FAM_SCL, SC_TRACK, GR_NONE, {P_CHRD, P_CVOI, P_CSTR, 0xFF}},   /* (0.6.81) a key plays a chord (seq.c) */
     {"EDIT 1", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E0, P_E1, P_E2, P_E3}},
-    {"EDIT 2", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E4, P_E5, P_E6, P_E7}},
-    {"EDIT 3", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN8, P_LN9, P_LN10, P_LN11}},   /* INDUSTRIAL only: extra oscillator/filter controls */
+    {"EDIT 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_E6, P_E7, P_LN8, P_LN9}},
+    {"EDIT 3", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN10, P_LN11, P_MORPH, P_DRIFT}},   /* INDUSTRIAL only: extra oscillator/filter controls */
     {"WORDS", FAM_EDIT, SC_TRACK, GR_LYRIC, {P_VLANG, P_VLYR, P_E0, 0xFF}},   /* (0.8.5) VOICE: LANG LYRIC POS, OCT+ TYPE
                                                          * (the lyric on the NAME screen, ui_name.c) */
     {"RETRIG", FAM_EDIT, SC_TRACK, GR_NONE, {P_LRTRG, 0xFF, 0xFF, 0xFF}},
@@ -672,7 +652,7 @@ static const page_t PAGES[] = {
     {"OPERATOR", FAM_EDIT, SC_TRACK, GR_FMOP, {0xFF, 0xFF, 0xFF, 0xFF}},    /* FM6 only: KNOB 1 the operator, then its */
     {"OP ENV", FAM_EDIT, SC_TRACK, GR_FMENV, {0xFF, 0xFF, 0xFF, 0xFF}},     /* bytes of the track's patch (ui_fm6op.c): */
     {"OPERATOR 2", FAM_EDIT, SC_TRACK, GR_FMOP2, {0xFF, 0xFF, 0xFF, 0xFF}}, /* CRS FINE LEVEL / STG RATE LEVEL / MODE DTUN VEL */
-    {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_FTYPE, P_E4, P_E5, P_E6}},   /* (JIANT 0.5) ANALOG: TYPE CUT RES DRV */
+    {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_FTYPE, P_E4, P_E5, P_DIST}},   /* (JIANT 0.5) ANALOG: TYPE CUT RES DRV */
     {"FILTER", FAM_EDIT, SC_TRACK, GR_NONE, {P_FTYPE, P_FCUT, P_FRES, P_DIST}},   /* .. every other engine's (on the part;
                                                          * DRV: the part's DIST, after it) */
     {"SOUND", FAM_EDIT, SC_TRACK, GR_DXSND, {0xFF, 0xFF, 0xFF, 0xFF}},   /* DRUM: a sound of the kit (ui_dx.c) */
@@ -752,6 +732,16 @@ static const page_t PAGES[] = {
 #endif
 };
 #define NPAGES (sizeof(PAGES) / sizeof(PAGES[0]))
+/* One authoritative edit-page policy, shared by UI and host tests.
+ * Raw page names remain internal navigation keys during cleanup. */
+static int matrix_edit_page(const page_t *p)
+{
+    return p->fam==FAM_EDIT &&
+           (str_eq(p->title,"EDIT 1") || str_eq(p->title,"EDIT 2") ||
+            str_eq(p->title,"EDIT 3") || str_eq(p->title,"VOICE") ||
+            str_eq(p->title,"VOICE 2") ||
+            (str_eq(p->title,"FILTER") && p->id[1]==P_E4));
+}
 static uint8_t mod_ui_slot;      /* the MOD page: the matrix slot (0..3) KNOB 2..4 edit */
 static uint8_t ms_ui_step;       /* (JIANT) the MSEQ page: the step (0..15) KNOB 2 edits */
 static const char *const N_RFOLW[] = {"OFF", "T1", "T2", "T3", "T4", "T5", "T6"};

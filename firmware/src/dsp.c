@@ -100,6 +100,18 @@ static inline void tsvf_coef(tsvf_t *c, int32_t cut, int32_t reso)   /* reso 0..
     tsvf_coef_k(c, cut, 8192 - reso * 7600 / 127);
 }
 
+/* Shared state-variable filter: inherited from the foundation, used by MATRIX. */
+enum { FT_LP, FT_HP, FT_BP, FT_COMB };
+static inline int32_t svf_mode(const tsvf_t *c, int32_t in, int32_t *ic1, int32_t *ic2, uint32_t ft, int32_t k)
+{
+    int32_t v3 = in - *ic2;
+    int32_t v1 = (c->a1 * *ic1 + c->a2 * v3) >> 13;
+    int32_t v2 = *ic2 + ((c->a2 * *ic1 + c->a3 * v3) >> 13);
+    *ic1 = clamp(2 * v1 - *ic1, -150000, 150000);
+    *ic2 = clamp(2 * v2 - *ic2, -150000, 150000);
+    return ft == FT_HP ? in - v2 - ((k * v1) >> 12) : ft == FT_BP ? (k * v1) >> 12 : ft == FT_COMB ? in : v2;
+}
+
 #if MASHINA_RENDER_EXPERIMENT
 /* Exact coefficient memoization. Four direct-mapped entries per core,
  * keyed by effective cutoff and resonance, not the stored patch.
@@ -153,9 +165,7 @@ static volatile uint8_t render_rate_fallback=MASHINA_FLAT_PROJECTS?RATE_FB_OFF:R
 static uint8_t render_half_request[NPART];
 static inline int render_half_supported(uint32_t e)
 {
-    return e==ENGI_ANALOG || e==ENGI_ATMOS || e==ENGI_INDUSTRIAL ||
-           e==ENGI_BRASS || e==ENGI_WHEEL || e==ENGI_PHASE || e==ENGI_VOICE ||
-           e==ENGI_FM6 || e==ENGI_LOFI || e==ENGI_NOISE;
+    (void)e; return 0;
 }
 static inline int render_half_available(const track_t *t)
 {

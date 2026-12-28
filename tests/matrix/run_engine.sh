@@ -18,7 +18,16 @@ done
     -DFELUCCA_NO_SEQUENCER=1 -DMASHINA_SYNTH_ONLY=1 -DMASHINA_MATRIX_DEV=1 \
     -I"$tmp" -Ifirmware/src tests/matrix/engine_test.c -lm -o "$tmp/test"
 "$tmp/test" "$tmp/additive.MTX" "$tmp/fm.MTX" "$tmp/formant.MTX"
-# Experimental ID is opt-in; confirm the inherited baseline still compiles.
-"${CC:-cc}" -O1 -w -DFELUCCA_NO_SEQUENCER=1 -DMASHINA_SYNTH_ONLY=1 \
-    -I"$tmp" -Ifirmware/src tests/hostsim.c -lm -o "$tmp/baseline"
-echo "Baseline synth-only host build (MATRIX disabled) PASS"
+
+# Optimized native link audit, without sanitizer reachability or old demos.
+"${CC:-cc}" -Os -w -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    -DFELUCCA_NO_SEQUENCER=1 -DMASHINA_SYNTH_ONLY=1 \
+    -I"$tmp" -Ifirmware/src tests/matrix/engine_test.c -lm -o "$tmp/matrix-only"
+"$tmp/matrix-only" "$tmp/additive.MTX" "$tmp/fm.MTX" "$tmp/formant.MTX"
+
+# No registered or linked legacy synthesis callbacks or factory preset sets.
+if nm "$tmp/matrix-only" | grep -E ' [tTdDrR] ((analog|phase|lofi|formant|wheel|noise|fm6|industrial|brass|atmos|drum|drumlab|ac|ind)_(note_on|dispatch|render[^ ]*)|(ANALOG|PHASE|LOFI|FORMANT|WHEEL|NOISE|FM6|INDUSTRIAL|BRASS|ATMOS)_PRESETS)([. ]|$)'; then
+    echo "Unexpected legacy synthesis code in MATRIX-only native link" >&2
+    exit 1
+fi
+echo "MATRIX-only native link audit PASS"

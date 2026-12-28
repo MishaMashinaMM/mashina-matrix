@@ -448,29 +448,7 @@ static fm6_note_t *fm6_pool_claim(track_t *t, voice_t *v)
 }
 #endif
 
-static void fm6_note_on(track_t *t, voice_t *v)
-{
-#if FELUCCA_NO_SEQUENCER
-    fm6_note_t *n = fm6_pool_claim(t, v);
-#else
-    fm6_note_t *n = fm6_note_of(t, v);
-#endif
-    uint32_t tr = (uint32_t)(t - trk);
-    const uint8_t *p;
-    if (!n) {
-        /* No free state: refuse the note rather than render an unbacked
-         * generic voice or overwrite a sounding note on another track. */
-        v->active = v->gate = v->stage = 0;
-        v->env = v->env_out = 0;
-        return;
-    }
-    fm6_sync(t);
-    p = fm6_eff[tr].p;
-    fm6_note_init(n, p, (int32_t)v->note + p[FP_TRNSP] - 24, v->mvel ? v->mvel : v->vel,
-                  (!v->env && !v->env_out) || !n->live);    /* from silence: phases and gains from 0 */
-    n->trim = 255;                                      /* (its first block: the track's trim at once) */
-    fm6_lfo_key(&fm6_lfo[tr]);
-}
+
 
 static void fm6_block(track_t *t)       /* once a block and part: the macros, the LFO */
 {
@@ -501,107 +479,12 @@ static int fm6_done(track_t *t, voice_t *v)
     return 1;
 }
 
-static void fm6_render(track_t *t, voice_t *v, int32_t *out, uint32_t len, const vmod_t *m)
-{
-    fm6_note_t *n = fm6_note_of(t, v);
-    uint32_t tr = (uint32_t)(t - trk), i;
-    const uint8_t *p;
-    int32_t bus[FM6_N], lf, fb, lvl, k, a, da, pk = 0;
-    uint32_t tb;
-    if (!n || !n->live || len != FM6_N)
-        return;
-    p = fm6_eff[tr].p;
-    if (!v->gate && n->down)
-        fm6_note_key(n, p, 0);
-    lf = fm6_note_logfreq(m->pitch16 + (p[FP_TRNSP] - 24) * 16, m->fine);
-    fb = clamp(fm6_eff[tr].fb + ((m->shape - (64 << 8)) >> 11), 0, 7);
-    lvl = clamp(t->p[P_E2], -64, 63) * 24 + clamp(m->cutoff >> 8, -150, 150) * 16 +   /* microsteps */
-          clamp((m->shape - (64 << 8)) >> 8, -150, 150) * 16;   /* (0.6.81) SHAPE: the modulators' depth too (the
-                                                         * feedback alone was silent where its operator is quiet) */
-    if (!fm6_note_compute(n, p, bus, fm6_lfo_v[tr], fm6_lfo_d[tr], lf, fm6_eff[tr].alg, fb, fm6_eff[tr].dt, lvl << 16))
-        return;                                         /* every carrier below the threshold */
-    /* the voice's amplitude ramp x VOICE_FS (one carrier at full: VOICE_FS / 2), six voices in unison ~ one */
-    k = t->p[P_VOICE] == V_UNISON ? VOICE_FS * 2 / 5 : VOICE_FS;
-    for (i = 0; i < FM6_N; i++) {                       /* the block's peak first: its trim from this block on */
-        int32_t x = bus[i] - n->dc, ax = x < 0 ? -x : x;   /* (as it goes out: past the DC blocker) */
-        pk = ax > pk ? ax : pk;
-    }
-    pk >>= 10;                                            /* (2^26 >> 10 = 2^16: the products fit 32 bits) */
-    if ((uint32_t)pk * (256u - fm6_trim[tr]) > (uint32_t)(FM6_TRIM_REF >> 10) << 8) {   /* over: down to there */
-        uint32_t g = ((uint32_t)(FM6_TRIM_REF >> 10) << 8) / (uint32_t)pk;   /* the gain that would sit there */
-        fm6_trim[tr] = (uint8_t)(256u - (g < 8u ? 8u : g));   /* (-30 dB at most) */
-    }
-    if (n->trim == 255u)                                /* (255: never a trim, -30 dB is 248) */
-        n->trim = fm6_trim[tr];
-    tb = 256u - fm6_trim[tr];                           /* the trim from the note's last block to the track's now */
-    a = (mulq15(m->amp0, k) * (int32_t)(256u - n->trim)) >> 8;
-    da = (((mulq15(m->amp1, k) * (int32_t)tb) >> 8) - a) >> FM6_LG_N;
-    n->trim = fm6_trim[tr];
-    for (i = 0; i < FM6_N; i++) {
-        int32_t x = bus[i] - n->dc;
-        n->dc += x >> 10;                                 /* a one-pole high-pass, ~7 Hz: FM puts sidebands at 0 Hz */
-        a += da;
-        out[i] += (int32_t)(((int64_t)x * a) >> 26);
-    }
-}
+
 
 #if MASHINA_RENDER_EXPERIMENT
-static __attribute__((noinline)) void fm6_render_half(track_t *t, voice_t *v, int32_t *out, uint32_t len, const vmod_t *m)
-{
-    uint32_t stride=render_stride(t);
-    fm6_note_t *n = fm6_note_of(t, v);
-    uint32_t tr = (uint32_t)(t - trk), i;
-    const uint8_t *p;
-    int32_t bus[FM6_N/2], lf, fb, lvl, k, a, da, pk = 0;
-    uint32_t tb;
-    v->vjit=0;
-    uint8_t *count=fmt_half_flag(t,v),ops=0;
-    *count=0;
-    if (!n || !n->live || len != FM6_N)
-        return;
-    p = fm6_eff[tr].p;
-    if (!v->gate && n->down)
-        fm6_note_key(n, p, 0);
-    lf = fm6_note_logfreq(m->pitch16 + (p[FP_TRNSP] - 24) * 16, m->fine);
-    fb = clamp(fm6_eff[tr].fb + ((m->shape - (64 << 8)) >> 11), 0, 7);
-    lvl = clamp(t->p[P_E2], -64, 63) * 24 + clamp(m->cutoff >> 8, -150, 150) * 16 +   /* microsteps */
-          clamp((m->shape - (64 << 8)) >> 8, -150, 150) * 16;   /* (0.6.81) SHAPE: the modulators' depth too (the
-                                                         * feedback alone was silent where its operator is quiet) */
-    int sounding=fm6_note_compute_half(n,p,bus,fm6_lfo_v[tr],fm6_lfo_d[tr],lf,fm6_eff[tr].alg,fb,fm6_eff[tr].dt,lvl*65536,&ops,stride);
-    *count=ops+1u;v->vjit=render_stride_mark(stride); /* even a silent carrier block used the reduced-rate core */
-    if(!sounding){v->s[7]=0;return;}
-    /* the voice's amplitude ramp x VOICE_FS (one carrier at full: VOICE_FS / 2), six voices in unison ~ one */
-    k = t->p[P_VOICE] == V_UNISON ? VOICE_FS * 2 / 5 : VOICE_FS;
-    for (i = 0; i < FM6_N/stride; i++) {                       /* the block's peak first: its trim from this block on */
-        int32_t x = bus[i] - n->dc, ax = x < 0 ? -x : x;   /* (as it goes out: past the DC blocker) */
-        pk = ax > pk ? ax : pk;
-    }
-    pk >>= 10;                                            /* (2^26 >> 10 = 2^16: the products fit 32 bits) */
-    if ((uint32_t)pk * (256u - fm6_trim[tr]) > (uint32_t)(FM6_TRIM_REF >> 10) << 8) {   /* over: down to there */
-        uint32_t g = ((uint32_t)(FM6_TRIM_REF >> 10) << 8) / (uint32_t)pk;   /* the gain that would sit there */
-        fm6_trim[tr] = (uint8_t)(256u - (g < 8u ? 8u : g));   /* (-30 dB at most) */
-    }
-    if (n->trim == 255u)                                /* (255: never a trim, -30 dB is 248) */
-        n->trim = fm6_trim[tr];
-    tb = 256u - fm6_trim[tr];                           /* the trim from the note's last block to the track's now */
-    a = (mulq15(m->amp0, k) * (int32_t)(256u - n->trim)) >> 8;
-    da = (((mulq15(m->amp1, k) * (int32_t)tb) >> 8) - a) >> (FM6_LG_N-(stride==4u?2u:1u));
-    n->trim = fm6_trim[tr];
-    int32_t last=v->s[7];
-    for (i = 0; i < FM6_N/stride; i++) {
-        int32_t x = bus[i] - n->dc;
-        n->dc += x >> (stride==4u?8:9);                                 /* a one-pole high-pass, ~7 Hz: FM puts sidebands at 0 Hz */
-        a += da;
-        rate_emit(out,i*stride,(int32_t)(((int64_t)x*a)>>26),&last,stride);
-    }
-    v->s[7]=last;v->vjit=render_stride_mark(stride);
-}
 
-static void fm6_dispatch(track_t *t,voice_t *v,int32_t *out,uint32_t n,const vmod_t *m)
-{
-    if(render_half(t)){fm6_render_half(t,v,out,n,m);return;}
-    fm6_render(t,v,out,n,m);
-}
+
+
 #else
 #define fm6_dispatch fm6_render
 #endif
@@ -616,45 +499,5 @@ static const char *const N_FM6_PATCH[] = {"F1", "F2", "F3", "F4", "F5", "F6", "F
                                           "B24", "B25", "B26", "B27", "B28", "B29", "B30", "B31", "B32", 0};
 _Static_assert(NELEM(N_FM6_PATCH) == FM6_OWN + FM6_NBANK + 2u, "a SLOT name per value");
 
-/* {ALG, FB, MLVL, MRAT, MEG, VMOD, DTUN, SLOT}: the factory patch F1..F8 as it is, DTUN on the pad */
-#include "fm6_factory_import.h"  /* Full imported sound and six-operator bank, flash-resident */
-
-/* The 10 MASHINA user-bank FM6 sounds replace all 15 old browser presets.
- * Each selected sound loads the full six-operator voice from FM6_IMPORT_PATCH,
- * not an arbitrary legacy F1..F8 patch with just these macro settings. */
-static const preset_t FM6_PRESETS[] = {
-    {"PLATO", {5, 0, 13, -16, 0, 0, 38, 8}, {0, 101, 127, 0}, 0, TAG(NONE), FX(127, 0, 13, 0), PAT(0)},
-    {"DIOGENES", {11, 6, 3, -16, 0, 0, 38, 8}, {0, 101, 127, 0}, 0, TAG(NONE), FX(127, 0, 13, 0), PAT(0)},
-    {"ARISTOTLE", {18, 0, 0, 0, 13, -1, 0, 8}, {0, 0, 0, 0}, 61, TAG(NONE), FX(19, 0, 0, 0), PAT(0)},
-    {"XENOKRATES", {18, 0, 0, 0, 13, -1, 0, 8}, {0, 0, 0, 0}, 61, TAG(NONE), FX(38, 0, 0, 0), PAT(0)},
-    {"EPICURUS", {0, 0, 7, -1, 0, 0, 0, 8}, {0, 0, 0, 0}, 0, TAG(NONE), FX(25, 0, 0, 0), PAT(0)},
-    {"BION", {19, -4, 19, -16, 32, 4, 1, 8}, {0, 82, 0, 0}, 4, TAG(NONE), FX(76, 0, 0, 0), PAT(0)},
-    {"PLUTARCH", {19, -7, 23, -15, 63, 3, 0, 8}, {0, 127, 127, 0}, 0, TAG(NONE), FX(64, 0, 0, 0), PAT(0)},
-    {"EPICTETUS", {0, 0, 13, 4, 0, 0, 26, 4}, {0, 0, 127, 0}, 0, TAG(NONE), FX(127, 0, 0, 0), PAT(0)},
-    {"APOLLONIUS", {0, 0, 13, 4, 0, 0, 26, 4}, {0, 0, 127, 0}, 0, TAG(NONE), FX(127, 0, 0, 0), PAT(0)},
-    {"SOTION", {0, 0, 13, 4, 0, 0, 26, 8}, {0, 0, 127, 0}, 0, TAG(NONE), FX(127, 0, 0, 0), PAT(0)},
-};
-
-static const engine_t ENG_FM6 = {
-    .name = "FM6",
-    .page_title = {"OPS", "PATCH"},
-    .edit = {
-        {"ALG", F_INT, 0, 32, 0, N_FM6_ALG, 0},
-        {"FB", F_INT, -7, 7, 0, 0, 0},
-        {"MOD", F_BIPCT, -64, 63, 0, 0, 0},
-        {"RATIO", F_INT, -16, 16, 0, 0, 0},
-        {"MEG", F_BIPCT, -64, 63, 0, 0, 0},
-        {"VMOD", F_INT, -7, 7, 0, 0, 0},
-        {"DETUNE", F_PCT, 0, 127, 0, 0, 0},
-        {"SLOT", F_INT, 0, FM6_OWN + FM6_NBANK, 0, N_FM6_PATCH, 0},
-    },
-    .presets = FM6_PRESETS,
-    .npresets = NELEM(FM6_PRESETS),
-    .note_on = fm6_note_on,
-    .render = fm6_dispatch,
-    .knob = {P_E2, P_E3, P_E4, P_E7},
-    .poly = FM6_POLY,
-    .block = fm6_block,
-    .ownenv = 1,
-    .done = fm6_done,
-};
+/* Retired identity sentinel for shared code pending UI cleanup. */
+static const engine_t ENG_FM6 = {0};

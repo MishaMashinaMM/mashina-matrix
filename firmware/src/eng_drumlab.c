@@ -175,23 +175,7 @@ static int drumlab_type_set(track_t *t, uint32_t lane, uint32_t kind)
     return 1;
 }
 
-static void drumlab_note_on(track_t *t, voice_t *v)
-{
-    dlab_patch_t *patch = drumlab_patch_of(t, v->note);
-    dlab_patch_t sounding;
-    uint32_t slot = drumlab_slot(t, v), lane = drumlab_lane(v->note);
-    if (slot >= NVOICE || !patch) return;
-    sounding = *patch;
-    drumlab_global_patch((uint32_t)(t - trk), &sounding);
-    dlab_trigger(&LAB_STATE(t - trk,slot), &sounding,
-                 0x13579BDFu ^ ((uint32_t)v->note << 16) ^ (uint32_t)v->age);
-    LAB_STATE(t - trk,slot).perf_timbre = (int8_t)clamp(
-        (((int32_t)v->vel - 64) * drum_perf_sound[t - trk][lane]) / 127, -64, 63);
-    if (drum_pad_pitch[t - trk][lane]) {
-        int32_t note = 24 + (int32_t)sounding.pitch * 60 / 127 + drum_pad_pitch[t - trk][lane];
-        LAB_STATE(t - trk,slot).base_inc = pitch_inc((uint32_t)clamp(note, 0, 127) * 16u);
-    }
-}
+
 
 static int32_t drumlab_amp(track_t *t, voice_t *v, int32_t adsr)
 {
@@ -207,58 +191,7 @@ static int32_t drumlab_amp(track_t *t, voice_t *v, int32_t adsr)
     return 32767;
 }
 
-static void drumlab_render(track_t *t, voice_t *v, int32_t *out,
-                           uint32_t n, const vmod_t *m)
-{
-    int32_t hit[CTL];
-    dlab_patch_t *patch = drumlab_patch_of(t, v->note);
-    uint32_t i, slot = drumlab_slot(t, v);
-    if (slot >= NVOICE || !patch) return;
-    dlab_voice_t *state = &LAB_STATE(t - trk,slot);
-    dlab_patch_t perf_patch;
-    if (state->perf_timbre) {
-        perf_patch = *patch;
-        perf_patch.noise = (uint8_t)clamp((int32_t)patch->noise + state->perf_timbre, 0, 127);
-        /* A driven snare is already saturated: changing DRIVE alone barely
-         * changes its timbre. V>S must also move the spectral filter and
-         * transient, with no change whatsoever when the amount is zero. */
-        perf_patch.tone = (uint8_t)clamp((int32_t)patch->tone + 2 * (int32_t)state->perf_timbre, 0, 127);
-        perf_patch.snap = (uint8_t)clamp((int32_t)patch->snap + state->perf_timbre, 0, 127);
-        perf_patch.drive = (uint8_t)clamp((int32_t)patch->drive + state->perf_timbre / 2, 0, 127);
-        patch = &perf_patch;
-    }
-    if(drumlab_global_ready[t-trk]){
-        uint32_t k;
-        for(k=0;k<8u;k++)if(drumlab_global[t-trk][k]!=100u)break;
-        if(k<8u){
-            if(patch!=&perf_patch){perf_patch=*patch;patch=&perf_patch;}
-            drumlab_global_patch((uint32_t)(t-trk),&perf_patch);
-        }
-    }
-    if (patch->kind == DLAB_HEAVY_SNARE)
-        dlab_run_heavy_snare(state, patch, hit, n);
-    else if (patch->kind == DLAB_KICK || patch->kind == DLAB_SNARE)
-        dlab_run(state, patch, hit, n);
-    else
-        dlab_run_extra(state, patch, hit, n);
-    {
-        uint32_t lane = drumlab_lane(v->note);
-        /* Reuse the twelve already-persisted DRUM-X LEVELS parameters.
-         * Full level preserves the approved DRUM-LAB sound bit for bit. */
-        int32_t level = clamp(t->p[lane < 8u ? P_LN0 + lane : P_LN8 + lane - 8u], 0, 127);
-        int32_t gain = level == 127 ? 32768 : (level * level * 32768) / 16129;
-        int32_t p0 = dx_lpan0[lane], dp = (int32_t)dx_lpan[lane] - p0;
-        int32_t pq = p0 * 256, step = n ? dp * 256 / (int32_t)n : 0;
-        for (i = 0; i < n; i++, pq += step) {
-            int32_t x = voice_amp((int32_t)(((int64_t)hit[i] * gain) >> 15), m, i), pan = pq >> 8;
-            out[i] += x;
-            if (dx_xon & 1u) {
-                if (pan > 0) dx_sl[i] += (x >> 6) * pan;
-                else if (pan < 0) dx_sr[i] += (x >> 6) * -pan;
-            }
-        }
-    }
-}
+
 
 static const preset_t DRUMLAB_PRESETS[] = {
     {"ZIZEK-1", {34, 24, 96, 115, 95, 55, 118, 74}, {0, 127, 127, 127}, 0, TAG(DRUM)},
@@ -266,29 +199,5 @@ static const preset_t DRUMLAB_PRESETS[] = {
     {"ZIZEK-3", {34, 127, 80, 100, 100, 90, 118, 74}, {0, 127, 127, 127}, 0, TAG(DRUM)},
 };
 
-static const engine_t ENG_DRUMLAB = {
-    .name = "DRUM-LAB",
-    .page_title = {"STRIKE", "BODY"},
-    .edit = {
-        {"PITCH", F_PCT, 0, 127, 34, 0, 0},
-        {"SWEEP", F_PCT, 0, 127, 24, 0, 0},
-        {"BODY", F_PCT, 0, 127, 96, 0, 0},
-        {"SNAP", F_PCT, 0, 127, 115, 0, 0},
-        {"NOISE", F_PCT, 0, 127, 95, 0, 0},
-        {"TONE", F_PCT, 0, 127, 55, 0, 0},
-        {"DRIVE", F_PCT, 0, 127, 118, 0, 0},
-        {"WIRES", F_PCT, 0, 127, 74, 0, 0},
-    },
-    .presets = DRUMLAB_PRESETS,
-    .npresets = NELEM(DRUMLAB_PRESETS),
-    #if !MASHINA_SYNTH_ONLY
-    .note_on = drumlab_note_on,
-    .render = drumlab_render,
-#else
-    
-#endif
-    .amp = drumlab_amp,
-    .knob = {P_E0, P_E2, P_E4, P_E6},
-    .poly = NVOICE,
-    .oneshot = 1,
-};
+/* Retired identity sentinel for shared code pending UI cleanup. */
+static const engine_t ENG_DRUMLAB = {0};

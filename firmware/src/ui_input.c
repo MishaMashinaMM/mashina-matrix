@@ -1339,8 +1339,8 @@ static void edit_param(uint32_t slot, int32_t steps)
         if (slot == 0u) {
             preset_step(steps);
         } else if (slot == 1u) {
-            select_engine(eng_step(TSEL->eng_req, steps));
-            browse_cursor_valid = 0u;
+            /* No engine selector: MATRIX is the only synth. */
+            (void)steps;
         } else if (slot == 2u) {
             preset_mark(steps > 0);
         } else if (slot == 3u) {                         /* BANK: ALL, USER, LIB */

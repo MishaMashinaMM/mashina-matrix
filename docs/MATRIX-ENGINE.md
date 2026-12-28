@@ -1,8 +1,6 @@
-# MATRIX engine — Stage 2 native integration
+# MATRIX engine — native integration (Stages 2–4A)
 
-The experimental engine is appended as ID 21 only when
-MASHINA_MATRIX_DEV=1. The real MASHINA synth-only voice dispatcher calls
-the MATRIX note-on and render routines. Existing engine IDs are unchanged.
+MATRIX (internal ID 21) is the only registered engine as of Stage 4A. The shared synth-only voice dispatcher calls the MATRIX note-on and render routines. Retired engine IDs remain reserved, not playable.
 Device packaging is still blocked: this is not a target/physical FM1 build.
 
 ## Native voice controls
@@ -70,10 +68,14 @@ that count is not a claimed target polyphony limit.
 
 Run `bash tests/matrix/run.sh` and `bash tests/matrix/run_engine.sh`.
 The first tests the portable oscillator under full UBSan and checks
-spectral caps; the second uses the original MASHINA hostsim and DSP.
+spectral caps; the second uses the MATRIX-only harness and shared DSP.
 It checks startup binding rollback, missing banks, engine selection,
 six MIDI channels, twelve host voices, velocity/LFO morphing, live bank
 switch, independent oscillator tuning and blend, filter attenuation,
-ADSR/Note Off, stereo and effect buses, safe FULL-only dispatch, and a
-MATRIX-disabled baseline compile. No known-target toolchain build,
+ADSR/Note Off, stereo and effect buses, safe FULL-only dispatch, and an
+optimized MATRIX-only link audit. No known-target toolchain build,
 hardware audio test, benchmark or SUM1 transition test has been done.
+
+## Stage 4A
+
+MATRIX is no longer an optional engine alongside the original MASHINA engines. It is the sole registered synthesis engine; the engine number 21 is retained for internal continuity from the native prototype, with all others reserved and inactive. Native tests verify six startup parts, the MATRIX-only edit-page policy and one-based bank labels. See [MATRIX workflow](MATRIX-WORKFLOW.md).

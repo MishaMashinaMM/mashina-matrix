@@ -201,7 +201,7 @@ static const param_desc_t MATRIX_EXTRA[4] = {
     {"INTERVAL",F_SEMI,-24,24,0,0,0}, {"Y MOD",F_BIPCT,-64,63,0,0,0}
 };
 static const engine_t ENG_MATRIX = {
-    .name = "MATRIX", .page_title = {"OSC", "MORPH"},
+    .name = "MATRIX", .page_title = {"BANKS", "XY MORPH"},
     .edit = {
         {"BANK A",F_INT,0,MATRIX_BANK_SLOTS-1,0,0,0},
         {"BANK B",F_INT,0,MATRIX_BANK_SLOTS-1,1,0,0},

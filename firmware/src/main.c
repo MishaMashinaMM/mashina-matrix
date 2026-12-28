@@ -110,7 +110,7 @@ static void fm1_fault(const fm1_crash_t *c)
     fm1_audio_stop();
     scr_wake_now();                                   /* (MENU > SCREEN OFF: the panel on first) */
     lcd_fill(0, 0, 240, 240, UI_CRASH_BG);            /* fixed, outside the palettes */
-    draw_text_line(0, 8, 240, &AF_M, "MASHINA CRASH", UI_CRASH_INK, UI_CRASH_BG, 1);
+    draw_text_line(0, 8, 240, &AF_M, "MATRIX CRASH", UI_CRASH_INK, UI_CRASH_BG, 1);
     str_cpy(b, FELUCCA_VERSION "  CORE ", 20);
     i = str_len(b);
     b[i] = (char)('0' + (fm1_cnum() & 1u));
@@ -150,9 +150,7 @@ static void felucca_init(void)
         chain_defaults(&chain_config);
     for (i = 0; i < G_COUNT; i++)
         song.g[i] = GP[i].def;
-    sing_init();                              /* (0.9.0) VOICE's English generator words, resolved once (sing.c) */
     load_depth++;                             /* (the power-on loads: one outer load) */
-    fm6_init();                               /* every track's FM6 patch: the init voice */
     power_on_parts();                         /* legacy defaults for normal firmware */
     load_depth--;
 #if FELUCCA_LIB32
@@ -167,10 +165,10 @@ static void felucca_init(void)
 #endif
     song.sel = 0;
     song.master_q12 = 2048;                   /* (the pot's level replaces it before the audio starts: master_boot) */
-    /* MASHINA boots on GLO > MIX > MIXER (visible page 1/7).
+    /* MATRIX boots on EDIT > BANKS.
      * The first raw FAM_GLO page is not necessarily the first navigation
      * entry: use the same chain mapping as pressing GLO in normal use. */
-    ui.page = (uint8_t)nv_page(SEC_GLO, 0u);
+    ui.page = (uint8_t)nv_page(SEC_EDIT, 0u);
     ui.home = 0;
     page_entered();
 }
@@ -238,7 +236,7 @@ static __attribute__((noinline)) uint32_t cpu_boot(void)
  * Registers not as the boot stage leaves them: not switched (ABOUT: CPU 360 MHZ) */
 static __attribute__((noinline)) void cpu_clock(void)
 {
-#if FELUCCA_DUAL_CORE
+#if FELUCCA_DUAL_CORE && FELUCCA_FLASH
     fm1_clk320_t k;
     uint32_t f;
     if (!(cpu_cfg & CPU_320) || bootguard.failed || (fm1_mc_bar.barred & (FM1_MC_CLK_ARMED | FM1_MC_CLK_TRIP)))

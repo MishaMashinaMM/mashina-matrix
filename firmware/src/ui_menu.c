@@ -246,8 +246,8 @@ static int32_t menu_document(int32_t y, int draw)
             n++;
         }
         ver[n] = 0;                                   /* match the boot-screen release number */
-        cv_text(6, y + 2, &AF_M, "MASHINA", T_VALUE);
-        cv_text(6, y + 38, &AF_S, "FM1 PERFORMANCE FW", T_TEXT);
+        cv_text(6, y + 2, &AF_M, "MATRIX", T_VALUE);
+        cv_text(6, y + 38, &AF_S, "2D WAVETABLE SYNTH", T_TEXT);
         cv_text(6, y + 58, &AF_M, ver, T_THEME);
         cv_text_r(232, y + 61, &AF_S, __DATE__, T_MID, T_BG);
         cv_text(6, y + 82, &AF_S, "Misha Mashina", T_TEXT);
@@ -255,19 +255,19 @@ static int32_t menu_document(int32_t y, int draw)
         cv_text(6, y + 118, &AF_S, "GPL-3.0-only / no warranty", T_TEXT);
         cv_text(6, y + 138, &AF_S, "github.com", T_MID);
         cv_text(6, y + 156, &AF_S, "/MishaMashinaMM", T_MID);
-        cv_text(6, y + 174, &AF_S, "/mashina-fm1-fw", T_MID);
-        draw_about_qr(158, y + 122);
+        cv_text(6, y + 174, &AF_S, "/mashina-matrix", T_MID);
+        /* The legacy QR points to a different repository. */
     }
     /* Introduce MASHINA as a playable MIDI sound module, not a drum sequencer.
      * Short paragraphs wrap safely in the 240px scrollable ABOUT document. */
-    y = menu_text("MASHINA - LIVE PERFORMANCE", y + 216, T_THEME, draw);
-    y = menu_text("Performance-focused firmware that turns the M-VAVE FM1 into a flexible, multitrack sound module for external MIDI controllers.", y, T_TEXT, draw);
+    y = menu_text("MATRIX - LIVE PERFORMANCE", y + 216, T_THEME, draw);
+    y = menu_text("Dedicated six-track wavetable synthesizer with two-dimensional morphing. Each track uses the MATRIX engine.", y, T_TEXT, draw);
     y = menu_text("MIDI CONTROL", y + 12, T_THEME, draw);
     y = menu_text("USB and TRS MIDI input. Six tracks with independent receive channels, overlapping or split keyboard zones and velocity ranges.", y, T_TEXT, draw);
     y = menu_text("Per-track level, pan, transpose and fine tuning. Layer sounds or assign separate keyboards and controllers to different tracks.", y, T_TEXT, draw);
     y = menu_text("MIDI CC Learn and 32 assignable performance macros let external controllers change synth and effect parameters live.", y, T_TEXT, draw);
     y = menu_text("SOUND + PERFORMANCE", y + 12, T_THEME, draw);
-    y = menu_text("Multiple melodic synthesis engines, two 12-sound drum engines, effects and three-band global EQ. Not limited to drums.", y, T_TEXT, draw);
+    y = menu_text("One MATRIX synthesis engine with two independently morphable waveform grids per voice, effects and three-band global EQ.", y, T_TEXT, draw);
     y = menu_text("Live project recall, mixer controls and performance shortcuts are designed for playing, not programming a song.", y, T_TEXT, draw);
     y = menu_text("The song sequencer is disabled. The streamlined orange, gray and white interface has no animations.", y, T_TEXT, draw);
     y = menu_text("PROJECT + SOURCE", y + 12, T_THEME, draw);

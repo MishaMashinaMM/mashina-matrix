@@ -7,10 +7,10 @@
 /* build.py: FELUCCA_<NAME>=0 / 1 in the environment overrides these. Elsewhere: FELUCCA_ICONS (icons.c, the parameter icons; on by default),
  * FELUCCA_OTA_RAMONLY (ota.c). */
 #ifndef FELUCCA_FLASH
-#define FELUCCA_FLASH 1          /* flash driver + storage.c: settings, projects, user presets */
+#define FELUCCA_FLASH 0          /* MATRIX has no verified target storage layout yet */
 #endif
 #ifndef FELUCCA_OTA
-#define FELUCCA_OTA 1            /* M-UPGRADE update entry and the editor SysEx; needs FELUCCA_FLASH */
+#define FELUCCA_OTA 0            /* inherited updater is not a MATRIX installer */
 #endif
 #ifndef FELUCCA_OTA_DRYRUN
 #define FELUCCA_OTA_DRYRUN 0     /* 1 = stage, ask "success", then undo: no record, no reset */
@@ -123,10 +123,10 @@
 #define FELUCCA_HOTRAM 1         /* (JIANT 0.6.78, experimental) core 0's hottest audio code in RAM (core.h) */
 #endif
 #ifndef FELUCCA_ID
-#define FELUCCA_ID "FM-1_913"    /* package identity (build.py: the .fwsc marker string) */
+#define FELUCCA_ID "MATRIX-DEV"  /* development label only; not a package identity */
 #endif
 #ifndef FELUCCA_VERSION
-#define FELUCCA_VERSION "v1.1" /* JIANT's (based on Felucca 1.1.5.1): the splash, the menu, the console, the editor */
+#define FELUCCA_VERSION "v0.1-matrix-dev"
 #endif
 #if FELUCCA_OTA && !FELUCCA_FLASH
 #error "FELUCCA_OTA needs FELUCCA_FLASH"
@@ -136,6 +136,10 @@
  * existing device-mode behavior; never enable with a read-only layout. */
 #ifndef MASHINA_USB_BACKUP
 #define MASHINA_USB_BACKUP (MASHINA_FLAT_PROJECTS && FELUCCA_FLASH && FELUCCA_OTA && FELUCCA_LIB32)
+#endif
+
+#if FELUCCA_FLASH || FELUCCA_OTA || MASHINA_USB_BACKUP
+#error "MATRIX target storage and packaging remain locked pending its own verified layout"
 #endif
 
 /* ------------------------------------------------------------- HAL --- */
@@ -160,6 +164,7 @@
 #include "gfx.c"
 
 /* ----------------------------------------------------------- sound --- */
+#define MATRIX_FREESTANDING 1
 #include "core.h"
 #include "engines.c"             /* dsp.c, the eng_*.c files, the factory patterns */
 #include "params.c"

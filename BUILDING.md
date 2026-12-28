@@ -1,14 +1,15 @@
 # Building and testing MATRIX
 
-Stages 1–3 run on a host computer, not the FM1. Install Python 3, Bash and a C11 compiler with UBSan (GCC or Clang):
+Stages 1–4A run on a host computer, not the FM1. Install Python 3, Bash and a C11 compiler with UBSan (GCC or Clang):
 
 ```sh
 bash tests/matrix/run.sh
 bash tests/matrix/run_engine.sh
 bash tests/matrix/run_storage.sh
+bash tests/matrix/run_syntax.sh
 ```
 
-The script generates temporary matrices, compiles the portable DSP with strict warnings and undefined-behavior sanitization, and runs the C and spectral tests. Generated banks are removed with the temporary directory. The second script generates the inherited DSP lookup tables, compiles the real MASHINA synth-only host simulator with the MATRIX opt-in engine, tests six tracks and MIDI, filters, modulation, bank switching, effects, polyphony and release, then builds the same baseline with MATRIX disabled. It uses UBSan except for shift and signed-integer-overflow checks due to inherited intentional wrap/shift arithmetic. The independent oscillator tests keep strict warnings and full UBSan. The storage test uses full UBSan, strict warnings, simulated NOR page and sector failures, fragmented FAT32, malformed files and capacity checks. The GitHub Actions workflow runs all three scripts.
+The first script generates temporary matrices, compiles the portable DSP with strict warnings and undefined-behavior sanitization, and runs the C and spectral tests. Generated banks are removed with the temporary directory. The second script generates the inherited DSP lookup tables, compiles the dedicated host harness and real shared synth-only DSP with the dedicated MATRIX-only engine, tests six tracks and MIDI, filters, modulation, bank switching, effects, polyphony and release, then links an optimized MATRIX-only host build and checks that retired synthesis callbacks and preset sets are absent. It uses UBSan except for shift and signed-integer-overflow checks due to inherited intentional wrap/shift arithmetic. The independent oscillator tests keep strict warnings and full UBSan. The storage test uses full UBSan, strict warnings, simulated NOR page and sector failures, fragmented FAT32, malformed files and capacity checks. The fourth script type-checks the complete freestanding firmware unity translation unit with the host C compiler and temporary, deliberately non-renderable font/icon declarations; it also verifies that enabling the inherited flash writer fails compilation. It is not a target link or a flash-size measurement. GitHub Actions runs all four scripts.
 
 Generate a development bank independently:
 
