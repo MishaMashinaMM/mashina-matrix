@@ -90,7 +90,7 @@ protected physical regions have exactly the same exclusion policy.
 
 ## Read-only hardware verification
 
-Stage 4C7/4C7B adds the [v0.3.1 probe preview](MATRIX-PROBE.md). Offline package proof and the in-device sampled raw/XIP diagnostic are distinct; neither confers storage ownership or authorizes writes.
+Stage 4C7/4C7B adds the [v0.3.1 probe preview](MATRIX-PROBE.md). The v0.3.1 old-chip physical sample test passed after plain-window setup (4608 bytes matched). Offline package proof and the in-device sampled raw/XIP diagnostic are distinct; neither confers storage ownership or authorizes writes.
 
 ## Before enabling physical storage
 

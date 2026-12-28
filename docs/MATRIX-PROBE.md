@@ -34,6 +34,14 @@ banks, six tracks, dual XY motion and volatile RAM saves remain.
 A recovery/watchdog/crash boot skips the probe. The established factory
 preview and MASHINA LOADER recovery workflow remain the fallback.
 
+## Hardware result
+
+On a previously tested old-chip FM1, v0.3.1 booted and displayed
+RAW / XIP MATCH, JEDEC 00856014, CHECKED 4608 BYTES, PLAIN WINDOW SET,
+NOT VALID MXN1 and FACTORY BANKS ONLY. NO WRITES. This confirms sampled
+physical reads and volatile mapping on that device; no write was tested.
+Both target and native CI passed for this build.
+
 ## What is verified
 
 The target build still verifies the real linked image, SDK hashes,
