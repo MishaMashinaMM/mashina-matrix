@@ -2,7 +2,7 @@
 
 M-VAVE FM1 custom firmware for a USB-expandable, two-dimensional morphing wavetable synth.
 
-**Development status: Stage 4B3 — dedicated MATRIX-only synthesis, resident store, RAM sound and performance workflow. Not installable FM1 firmware yet.** All original MASHINA engines are retired from the active registry. Physical flash/OTA writes and packaging remain locked until the MATRIX-specific memory map and target build are verified. Some inherited helper and project/editor paths still require removal.
+**Development status: Stage 4B4 — dedicated MATRIX-only synthesis, resident store, RAM sound and performance workflow. Not installable FM1 firmware yet.** All original MASHINA engines are retired from the active registry. Physical flash/OTA writes and packaging remain locked until the MATRIX-specific memory map and target build are verified. The inherited editor, pattern browser and incompatible MFB1 backup path are retired. Some old patch/UI and storage helpers still require removal.
 
 ## Concept
 
@@ -45,7 +45,7 @@ The generated file is a development format, **not yet supported by any installab
 
 1. Integrated six-track native voice rendering (complete for Stage 2; FULL only, target timing and reduced-rate dispatch are pending).
 2. Resident bank store and read-only USB import adapter (Stage 3 complete in native tests). Next: dedicate and verify the actual FM1 flash layout, target identity and low-level flash adapter. Full performance backup/restore is still pending. Do not reuse unverified MASHINA or SAMPLER partitions.
-3. Complete removal of retired helper, editor and project paths; implement MATRIX-specific project recall, bank import UI, and verified USB host-to-device transition. Dedicated MATRIX edit pages and native modulation are implemented in Stage 4A; hardware validation is pending.
+3. Complete removal of retired patch/UI and storage helpers; implement MATRIX-specific physical project and sound persistence, bank import UI, and verified USB host-to-device transition. Dedicated MATRIX edit pages and native modulation are implemented in Stage 4A; hardware validation is pending.
 4. Validate physical FM1 models including SUM1, measure polyphony and memory budgets, then create the MATRIX-specific emulator, Web Library, generator and installer.
 
 See [architecture and format](docs/MATRIX-ARCHITECTURE.md), [native engine and controls](docs/MATRIX-ENGINE.md), [resident storage and import](docs/MATRIX-STORAGE.md), [MATRIX workflow](docs/MATRIX-WORKFLOW.md), and [building/testing](BUILDING.md).

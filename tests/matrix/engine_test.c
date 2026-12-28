@@ -330,6 +330,7 @@ int main(int argc,char **argv)
     const uint8_t xy[4]={P_E6,P_E7,P_LN8,P_LN9};
     unsigned xy_found=0, visible=0, filters=0;
     for(unsigned i=0;i<NPAGES;++i) {
+        assert(strcmp(PAGES[i].title,"PHRASES") && strcmp(PAGES[i].title,"USB STORAGE"));
         if(matrix_edit_page(&PAGES[i])) {
             visible++;
             if(!strcmp(PAGES[i].title,"FILTER")) { assert(PAGES[i].id[1]==P_E4);filters++; }

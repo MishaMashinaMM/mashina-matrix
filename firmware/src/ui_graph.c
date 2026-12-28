@@ -917,7 +917,7 @@ static void graph_title(void)
  * STEP's, PLAYHEADS's lanes, MUTATE's and AUTO LIST's own panels.) PHRASES and SONG keep their lists */
 static int seq_roll_view(const page_t *pg)
 {
-    return pg == &PAGES[ui.page] && lens_on() && pg->graph != GR_PATS && pg->graph != GR_SONG;
+    return pg == &PAGES[ui.page] && lens_on() && pg->graph != GR_SONG;
 }
 static int roll_view(const page_t *pg)
 {
@@ -988,7 +988,7 @@ static int drift_on(void)
            g != GR_ROLL && g != GR_SHAPE && g != GR_COMP && g != GR_FUGUE && g < GR_LIVE &&   /* (0.8.3: LENTE's step, the heads;
                                                          * 0.9.11: LIVE's rails, the enum's last) */
            g != GR_STEPS && g != GR_CHANCE && g != GR_BROWSE && g != GR_USER && g != GR_SLOTS && g != GR_EVENTS &&
-           g != GR_SONG && g != GR_TOOLS && g != GR_PATS;
+           g != GR_SONG && g != GR_TOOLS;
 }
 static void graph_drift(void)
 {
@@ -1110,8 +1110,7 @@ static uint32_t graph_signature(void)
             h = (h ^ ((uint32_t)t->v[i].stage << 24 | (uint32_t)t->v[i].env >> 16)) * 16777619u;
     for (i = 0; i < P_COUNT; i++)
         h = (h ^ (uint32_t)t->p[i]) * 16777619u;
-    h ^= (uint32_t)TSEL->preset * 7u + (uint32_t)song.g[G_SLOT] * 13u + TSEL->user * 257u + up_gen * 7919u + ui.uslot * 104729u +
-         ui.ppick * 1299709u;
+    h ^= (uint32_t)TSEL->preset * 7u + (uint32_t)song.g[G_SLOT] * 13u + TSEL->user * 257u + up_gen * 7919u + ui.uslot * 104729u;
     if (pg->graph == GR_MSEQ)                        /* (JIANT) the step picked, the one playing, the level now */
         h ^= (ms_ui_step + 1u) * 40503u + (song.playing ? ui.frame * 2654435761u : 0u);
 #if !FELUCCA_NO_SEQUENCER
@@ -1325,18 +1324,6 @@ static void list_row(int32_t y, int sel, const char *tag, uint16_t tc, const cha
     cv_free_text(54, y + CAP_IN(S, 16), &AF_S, name, sel ? T_INK : nc, bg, x1 - 54);
 }
 
-/* SEQ > PATTERNS: the pattern list around the one picked ("03  MELODY", "U07  MY BASS") */
-static void graph_pats(void)
-{
-    uint32_t n = pat_count(), cur = pat_pick();
-    int32_t row, first = clamp((int32_t)cur - 3, 0, (int32_t)n > 7 ? (int32_t)n - 7 : 0);
-    for (row = 0; row < 7 && (uint32_t)(first + row) < n; row++) {
-        uint32_t k = (uint32_t)(first + row);
-        char tag[4], nm[13];
-        pat_label(k, tag, nm);
-        list_row(LIST_Y(row), k == cur, tag, T_MID, nm, T_TEXT, 232);
-    }
-}
 /* MIXER page: four SURF columns, one under each card: the track number on its cushion (in the accent:
  * the selected track) with a REC / ARM / MUTE badge (P_MUTE: the GLO layer's black keys), the sound's short name (a MUTE badge
  * when armed and muted), the LEVEL knob (dB inside) with the output meter beside it, then the PAN and REV
@@ -1907,10 +1894,6 @@ static void draw_graph(void)
                 graph_grid(t, c);
             else
                 graph_roll(t, c);
-            break;
-        case GR_PATS:
-            cv_oy = 0;
-            graph_pats();
             break;
 #endif
 #if !FELUCCA_NO_SEQUENCER

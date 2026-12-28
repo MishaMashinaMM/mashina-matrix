@@ -108,7 +108,7 @@ static uint32_t ly_bit(uint32_t l) { return 1u << panel.btn[LAYERS[l].btn]; }
 static int tools_page(void)
 {
     const page_t *pg = &PAGES[ui.page];
-    return !ui.home && pg->fam == FAM_SEQ && pg->graph != GR_PATS && pg->graph != GR_SONG;   /* (0.8.3: every level
+    return !ui.home && pg->fam == FAM_SEQ && pg->graph != GR_SONG;   /* (0.8.3: every level
                                                          * of LENTE's, STRETCH PLAYHEADS MUTATE AUTO LIST too) */
 }
 static int ly_avail(uint32_t l) { return l != LAYER_SEQ || tools_page(); }   /* (REC: on every page) */

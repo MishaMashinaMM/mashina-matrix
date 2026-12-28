@@ -48,14 +48,6 @@ static uint32_t up_rank(uint32_t slot)
     for(unsigned k=0;k<slot && k<UP_SLOTS;++k) n+=up_used(k);
     return n;
 }
-/* Sounds are not pattern records. Retain inert UI hooks until the old
- * sequencer pattern browser is removed. */
-static int up_has_pat(uint32_t k) {(void)k;return 0;}
-static uint32_t up_pat_count(void) {return 0;}
-static uint32_t up_pat_nth(uint32_t n) {(void)n;return 0;}
-static uint32_t up_pat_rank(uint32_t k) {(void)k;return 0;}
-static void up_pat_load(track_t *t,uint32_t k) {(void)t;(void)k;}
-
 static void up_detach(uint32_t slot)
 {
     for(unsigned k=0;k<NTRK;++k) if(trk[k].user==slot+1u) {
@@ -84,7 +76,7 @@ static int up_load(uint32_t k)
     mxs_apply_validated(t,p);
     t->user=(uint8_t)(k+1u); t->preset=MXP_PRESET_NONE;
     load_end(t); motion_unguard(f);
-    sync_reload=1; ui.force=1;
+    ui.force=1;
     return 0;
 }
 static int up_ui_named(uint32_t op,uint32_t k,const char *name)

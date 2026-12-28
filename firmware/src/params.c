@@ -553,7 +553,7 @@ enum { FAM_HOME, FAM_ENV, FAM_LFO, FAM_FX, FAM_SCL, FAM_EDIT, FAM_GLO, FAM_SAVE,
        FAM_COUNT };
 enum { SC_TRACK, SC_GLOBAL, SC_ENGINE, SC_STEP, SC_TRK };   /* SC_TRK: the TRACKS page (ui_input.c tracks_edit) */
 enum { GR_NONE, GR_ADSR, GR_LFO, GR_STEPS, GR_ARP, GR_SCALE, GR_FX, GR_ROLL, GR_BROWSE, GR_SLOTS, GR_USER, GR_TRK,
-       GR_SLCR, GR_MOD, GR_PATS, GR_SONG, GR_TOOLS, GR_CHANCE, GR_MOTION, GR_EVENTS, GR_DXSND, GR_MSEQ, GR_SLPIT,
+       GR_SLCR, GR_MOD, GR_SONG, GR_TOOLS, GR_CHANCE, GR_MOTION, GR_EVENTS, GR_DXSND, GR_MSEQ, GR_SLPIT,
        GR_FMOP, GR_FMOP2, GR_FMENV,
        GR_COMP, GR_MUTATE, GR_MORPH, GR_DXIMG, GR_FUGUE, GR_SHAPE, GR_PUNCH, GR_BUSES, GR_FOCUS, GR_STAGE,
        GR_LYRIC, GR_LIVE };   /* (0.9.11) GLO > LIVE: MANO, RIELES (ui_live.c) */   /* (0.8.5) EDIT > WORDS: VOICE's lyric (sing.c) */   /* (0.8.5:
@@ -696,7 +696,6 @@ static const page_t PAGES[] = {
      * as it was: PATTERN (PATTERN STRETCH PLAYHEADS TRACK MUTATE), BAR (STEP NOTE AUTOMATION AUTO LIST), STEP (NOTE
      * COMP COMP 2); SELECT zooms, a SEQ tap the level's next set */
     {"TRACK", FAM_SEQ, SC_TRACK, GR_STEPS, {P_POFS, P_TCHAN, P_HVEL, P_HRQ}},   /* (0.6.92) PITCH CHANCE HUMAN REC Q */
-    {"PHRASES", FAM_SEQ, SC_GLOBAL, GR_PATS, {0xFF, 0xFF, 0xFF, 0xFF}},    /* pattern loader (ui.c pat_load); 0.6.37: hidden */
     {"ZONES", FAM_TRK, SC_TRK, GR_TRK, {0, 1, 2, 3}}, /* K1 NOTE MIN, K2 NOTE MAX, K3 V.MIN, K4 V.MAX */
     {"TUNING", FAM_TRK, SC_TRK, GR_TRK, {0, 1, 0xFF, 0xFF}}, /* K1 transpose, K2 fine, K3 delay, K4 fixed velocity */
     {"MIXER", FAM_TRK, SC_TRK, GR_TRK, {0, 1, 2, 0xFF}},   /* GLO button; LEVEL PAN REV, (0.9.1) the DJ FILTER (was MUTE) */
@@ -727,9 +726,6 @@ static const page_t PAGES[] = {
     {"BLUETOOTH", FAM_GLO, SC_GLOBAL, GR_NONE, {0xFF,0xFF,0xFF,0xFF}},
 #endif
     {"LFO 2", FAM_LFO, SC_TRACK, GR_LFO, {ID_LPHS, 0xFF, 0xFF, 0xFF}},   /* (0.9.18) PHASE: where TRIG starts (FREE: dimmed) */
-#if MASHINA_USB_BACKUP
-    {"USB STORAGE", FAM_GLO, SC_GLOBAL, GR_NONE, {0xFF,0xFF,0xFF,0xFF}},
-#endif
 };
 #define NPAGES (sizeof(PAGES) / sizeof(PAGES[0]))
 /* One authoritative edit-page policy, shared by UI and host tests.

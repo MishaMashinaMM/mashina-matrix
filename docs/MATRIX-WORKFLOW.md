@@ -49,8 +49,8 @@ them. They are not compatible sound formats, selectable engines, or a
 commitment to maintain such compatibility. Retired sources are available in
 Git history rather than compiled back into MATRIX.
 
-The physical target flash writer and the inherited OTA/editor path are
-compile-time blocked. No attempt is made to interpret existing MASHINA
+The inherited editor and MFB1 backup path have been removed. The physical
+target flash writer, inherited OTA and legacy storage options are compile-time blocked. No attempt is made to interpret existing MASHINA
 persistent state or import MASHINA backups. CPU clock switching that relied
 on the old flash driver's RAM-call path is likewise inactive for now. RAM
 settings and the native store remain testable. The actual FM1 has no bound
@@ -137,3 +137,14 @@ recalled; quick EDIT audition skips incompatible sounds.
 Recall cuts notes on the receiving track before replacing sound parameters;
 other tracks are not reset. All 32 slots are volatile; physical storage
 and USB backup are pending, as are real FM1 panel and audio tests.
+
+
+## Stage 4B4: retire incompatible control paths
+
+The old WebMIDI editor commands, song generator, PHRASES browser (including
+factory patterns and user-sound pattern hooks), and MFB1 backup modal and
+record codec are no longer part of MATRIX. Sound browsing remains independent
+of pattern data. USB-MIDI channel messages, USB audio, the bootloader-entry
+command and generic USB host/FAT helpers remain available as infrastructure.
+Physical backup/restore must be implemented for MATRIX's own formats and
+verified layout, not by enabling the inherited MASHINA storage switches.

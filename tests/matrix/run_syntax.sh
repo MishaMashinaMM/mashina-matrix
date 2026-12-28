@@ -36,10 +36,17 @@ for z in (12,16,24):
 PY
 args=(-std=gnu11 -fsyntax-only -ffreestanding -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast -Wno-attributes -Ifirmware/hal -Ifirmware/src -I"$tmp" firmware/src/felucca.c)
 "${CC:-cc}" "${args[@]}"
-# Negative test: a copied MASHINA build flag must fail closed.
-if "${CC:-cc}" "${args[@]}" -DFELUCCA_FLASH=1 >"$tmp/blocked.log" 2>&1; then
-    echo "Unsafe inherited flash mode compiled" >&2
-    exit 1
-fi
-grep -q 'MATRIX target storage and packaging remain locked' "$tmp/blocked.log"
-echo "MATRIX complete firmware host syntax and destructive-write gate PASS (not a target binary)"
+# Negative tests: every inherited storage mode must fail at preprocessing,
+# including otherwise read-only preset browsing and standalone old backup flags.
+gates=(FELUCCA_FLASH FELUCCA_OTA MASHINA_USB_BACKUP FELUCCA_LIB32
+       FELUCCA_PROJECT_REFS FELUCCA_FLASH_DIAG FELUCCA_LIB96 FELUCCA_LIB32_WRITE
+       FELUCCA_PROJECT_REFS_WRITE FELUCCA_PROJECT_REFS_FORMAT FELUCCA_CLEAN_INSTALL_LAYOUT
+       FELUCCA_PUBLIC_LAYOUT FELUCCA_INITIALIZED_UPDATE MASHINA_FLAT_PROJECTS)
+for gate in "${gates[@]}"; do
+    if "${CC:-cc}" -E -ffreestanding -Ifirmware/hal -Ifirmware/src -I"$tmp"         -D"$gate=1" firmware/src/felucca.c >/dev/null 2>"$tmp/blocked.log"; then
+        echo "Unsafe inherited mode compiled: $gate" >&2
+        exit 1
+    fi
+    grep -q 'MATRIX target storage and packaging remain locked' "$tmp/blocked.log"
+done
+echo "MATRIX complete firmware host syntax and all inherited storage gates PASS (not a target binary)"

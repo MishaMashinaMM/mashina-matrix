@@ -1387,8 +1387,7 @@ static void edit_param(uint32_t slot, int32_t steps)
             slot = 1u;
     }
     if ((act_cols() >> slot) & 1u) {                      /* an action's knob picks it (right) or drops it (left); */
-        if (pg->graph != GR_PATS)                         /* OCT+ does it (act_do) */
-            ui.act = steps > 0 ? (uint8_t)(slot + 1u) : ui.act == slot + 1u ? 0u : ui.act;
+        ui.act = steps > 0 ? (uint8_t)(slot + 1u) : ui.act == slot + 1u ? 0u : ui.act;
         return;
     }
     if (pg->graph == GR_SLOTS && slot == 0u) {            /* (0.6.12) KNOB 1 the project: its sections, the music kept */
@@ -1399,11 +1398,6 @@ static void edit_param(uint32_t slot, int32_t steps)
     if (pg->graph == GR_USER) {                           /* KNOB 1 the slot */
         if (slot == 0u)
             ui.uslot = (uint8_t)clamp((int32_t)ui.uslot + steps, 0, UP_SLOTS - 1);
-        return;
-    }
-    if (pg->graph == GR_PATS) {                          /* KNOB 1 the pattern */
-        if (slot == 0u)
-            ui.ppick = (uint8_t)clamp((int32_t)pat_pick() + steps, 0, (int32_t)pat_count() - 1);
         return;
     }
     if (pg->graph == GR_SLPIT && slot == 0u) {           /* (JIANT 0.6.3) SL PITCH: KNOB 1 the step, 2 its pitch */
@@ -1523,16 +1517,7 @@ static void act_do(void)
         ui_message("ROW ADDED");
         return;
     }
-    if (cur_page()->graph == GR_PATS) {
-        if (chain_busy()) { ui_message("STOP TO EDIT"); return; }
-        if (pat_needs_confirm(TSEL))                      /* the user's steps: the dialog */
-            confirm_open(CF_LOAD_PAT, song.sel);
-        else {                                            /* empty, or a pattern loaded and untouched */
-            undo_mark();
-            pat_load_ui(TSEL, pat_pick());
-        }
-        return;
-    }
+
 #endif
     if (cur_page()->graph == GR_USER) {                   /* 1 LOAD, 2 ERASE, 3 SAVE (the NAME screen first) */
         if (c > 1u)
@@ -1773,34 +1758,6 @@ static void seq_entry(uint32_t pressed)
     }
     if (ui.entry_open && !(fm1_in.notes & ~kb_layer))
         ent_commit();                                   /* (let go: LEN / the arpeggio written, the cursor on) */
-}
-
-/* (0.9.2, rule 3) PRESETS loads presets, on every page (the menu, a dialog, NAME and the layers: ui_input before this;
- * GEN: its GENRE, there): the selected track's sound, one list over every engine, then the used user presets
- * (preset_step; a sound load keeps the steps); in SEQ the patterns: the PHRASES loader over the page (KNOB 1 the pattern
- * too, OCT+ LOAD, OCT- back to the page), each detent the next one. Never a page, a track, a module, a step or a row
- * (until 0.9.1 it was the bar, the step, the row, the module, the track, ROOT ..: KNOB 1's now, rule 4) */
-static uint32_t phrases_page(void)
-{
-    uint32_t i;
-    for (i = 0; i < NPAGES && PAGES[i].graph != GR_PATS; i++) {}
-    return i;
-}
-static void presets_turn(int32_t s)
-{
-    if (!ui.home && PAGES[ui.page].fam == FAM_SEQ) {
-        uint32_t i = phrases_page();
-        ui.ppick = (uint8_t)clamp((int32_t)pat_pick() + s, 0, (int32_t)pat_count() - 1);
-        if (ui.page != i) {                             /* (the entry stays: SELECT, SEQ and OCT- go on from there) */
-            ui.page = (uint8_t)i;
-            page_entered();
-            page_flash();
-        }
-        ui.hot_col = 0;
-        ui.hot_t = 40, ui.knob_ms = fm1_ms;
-        return;
-    }
-    preset_step(s);
 }
 
 /* (JIANT 0.5) SELECT off HOME: the selected track's sound diced. DRUM-X: both patches (A, B) of every sound, each
@@ -2051,8 +2008,7 @@ static int dice_kind(uint32_t c) { return c == CF_DICE_SOUND || c == CF_DICE_SEQ
 static void macro_dice(uint32_t mode);
 static int16_t sl_root = -1, sl_scale, sl_quant;      /* (scale_link: the song's scale) */
 #include "song_dice.c"                             /* Legacy CPU stress test and helper functions. */
-#if FELUCCA_NO_SEQUENCER && !defined(MASHINA_HOST_TEST)
-/* MASHINA has no song generator or sequencer. Its old GEN screen is
+/* MATRIX has no song generator or sequencer. Its old GEN screen is
  * unreachable, but some historical UI paths still declare these hooks.
  * Keep harmless stubs rather than linking the large song/genre generators.
  * Sound, LFO, FX and macro randomization are implemented separately. */
@@ -2065,9 +2021,6 @@ static uint32_t gen_draw_sig(void) { return 0u; }
 static void gen_panel(void) { }
 static void gen_cards(void) { }
 static const char *dice_seq(track_t *t) { (void)t; return "SEQUENCER REMOVED"; }
-#else
-#include "gen.c"                                   /* Original Jiant song generator, legacy builds only. */
-#endif
 
 /* HOME / REC / SAVE: tap on release, hold 0.7 s fires once. t0 = press time | 1,
  * bit 1 = fired (or swallowed: then the release is no tap either) */
@@ -2893,8 +2846,6 @@ static void ui_input_frame(void)
                 up_ui(1u, ui.confirm_trk);
             } else if (dice_kind(kind)) {               /* (0.6.65) OK: the diced part stays */
                 ui_message(dk.msg);
-            } else if (kind == CF_LOAD_PAT) {
-                pat_load_ui(&trk[ui.confirm_trk % NTRK], pat_pick());
             } else if (kind == CF_CLEAR_PFX) {         /* (0.6.99) FX > PUNCH > CLEAR */
                 if (!chain_busy()) { memset(pfx_lane, 0, sizeof pfx_lane); pfx_ltgt = 0; ui_message("PUNCH LANE CLEARED"); }
             } else if (kind == CF_CLEAR_MOTION) {
@@ -3061,13 +3012,6 @@ static void ui_input_frame(void)
             break;
         case B_OCTDN:
         case B_OCTUP: {
-#if MASHINA_USB_BACKUP
-            if(usb_backup_page()){
-                if(b==B_OCTUP)usb_backup_request=1;
-                else if(usb_backup_host)usb_backup_request=2;
-                break;
-            }
-#endif
             uint32_t both = (1u << panel.btn[B_OCTDN]) | (1u << panel.btn[B_OCTUP]);
             if (act_cols() || layer_set_open() || gen_on())   /* action pages: enter / back (below); SET layers: OCT-; GEN */
                 break;
@@ -3112,10 +3056,8 @@ static void ui_input_frame(void)
         nav_go(SEC_HOME, 0, 0);
     } else if (act_cols() && (oct & 2u)) {              /* action pages: OCT+ does the picked action, */
         act_do();
-    } else if (act_cols() && (oct & 1u)) {              /* OCT- drops it, or (none picked) goes HOME; PHRASES: back to */
-        if (cur_page()->graph == GR_PATS && !ui.home)   /* the SEQ page it was opened on */
-            nav_go(SEC_SEQ, nav_cur(), 0);
-        else if (ui.act)
+    } else if (act_cols() && (oct & 1u)) {              /* OCT- drops it, or goes HOME */
+        if (ui.act)
             ui.act = 0;
         else
             go_home();
@@ -3141,17 +3083,13 @@ static void ui_input_frame(void)
      * and the page under it (HOME's sound, motion recorded), PRESETS could load a sound. They stay for the next pass */
     kq |= lay;
     if (!lay && (s = panel_enc(EN_PRESET)) != 0) {
-#if MASHINA_USB_BACKUP
-        if(usb_backup_page()){} /* PRESET selects files only inside the USB browser. */
-        else
-#endif
         if (gen_on())
             gen_knob(0, s);                             /* (GEN: its GENRE, the generator's preset) */
         else if (!ui.home && !ui.menu && !dlg_on() && cur_page()->graph == GR_TRK &&
                  cur_page()->scope == SC_TRK && str_eq(cur_page()->title, "MIXER"))
             mixer_djf_turn(s);
         else
-            presets_turn(s);
+            preset_step(s);
     }
     if (!lay && (s = panel_enc(EN_ALGO)) != 0)     /* ALGORITHM: the selected track, on every page. (0.6.55) Only
                                                     * the tracks that play: TRACKS 4 stops at T4 (T5 / T6 asleep) */
@@ -3203,7 +3141,7 @@ static void ui_input_frame(void)
             continue;
         }
         if (ui.home || pg->scope == SC_STEP || pg->scope == SC_TRK || page_desc(pg, k, &hv) ||
-            ((pg->graph == GR_USER || pg->graph == GR_MOD || pg->graph == GR_MSEQ || pg->graph == GR_PATS) &&
+            ((pg->graph == GR_USER || pg->graph == GR_MOD || pg->graph == GR_MSEQ) &&
              k == 0u)
             || pg->graph == GR_SONG || pg->graph == GR_DXSND || pg->graph == GR_FOCUS || pg->graph == GR_STAGE ||
             pg->graph == GR_LIVE) {   /* (not an empty column) */

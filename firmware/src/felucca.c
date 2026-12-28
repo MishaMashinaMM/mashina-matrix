@@ -132,13 +132,15 @@
 #error "FELUCCA_OTA needs FELUCCA_FLASH"
 #endif
 
-/* Optional target-only USB mass storage. Host/legacy builds keep their
- * existing device-mode behavior; never enable with a read-only layout. */
+/* Inherited MFB1 backup flag: explicitly rejected by MATRIX. */
 #ifndef MASHINA_USB_BACKUP
-#define MASHINA_USB_BACKUP (MASHINA_FLAT_PROJECTS && FELUCCA_FLASH && FELUCCA_OTA && FELUCCA_LIB32)
+#define MASHINA_USB_BACKUP 0 /* legacy MFB1 backup protocol retired */
 #endif
 
-#if FELUCCA_FLASH || FELUCCA_OTA || MASHINA_USB_BACKUP
+#if FELUCCA_FLASH || FELUCCA_OTA || MASHINA_USB_BACKUP || FELUCCA_LIB32 || \
+    FELUCCA_PROJECT_REFS || FELUCCA_FLASH_DIAG || FELUCCA_LIB96 || FELUCCA_LIB32_WRITE || \
+    FELUCCA_PROJECT_REFS_WRITE || FELUCCA_PROJECT_REFS_FORMAT || FELUCCA_CLEAN_INSTALL_LAYOUT || \
+    FELUCCA_PUBLIC_LAYOUT || FELUCCA_INITIALIZED_UPDATE || MASHINA_FLAT_PROJECTS
 #error "MATRIX target storage and packaging remain locked pending its own verified layout"
 #endif
 
@@ -220,7 +222,6 @@
 #if FELUCCA_OTA
 #include "ota.c"
 #include "ota_hw.c"
-#include "editor.c"              /* web editor SysEx (needs the OTA SysEx plumbing) */
 #endif
 #if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
 #include "mashina_ble.c"
@@ -229,8 +230,4 @@
 #include "console.c"
 #endif
 #include "master.c"              /* the MASTER pot (#137: read before the audio starts) */
-#if MASHINA_USB_BACKUP
-#include "usb_full_restore.c"
-#include "usb_storage_loader.c"
-#endif
 #include "main.c"

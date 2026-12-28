@@ -106,7 +106,7 @@ static void project_quiet_end(uint32_t f)
     midi_route_update();
     motion_unguard(f);
     random_saved_live(proj_cur);
-    sync_reload=1; ui.force=1;
+    ui.force=1;
 }
 static int project_apply(const mx_performance *p)
 {
@@ -171,7 +171,6 @@ static int project_sound(const mx_performance *p,uint32_t k)
     }
     trk[k].user=0; trk[k].preset=MXP_PRESET_NONE; load_end(&trk[k]);
     motion_unguard(f);
-    if(k==song.sel) sync_reload=1;
     ui.force=1;
     return 0;
 }
@@ -199,7 +198,6 @@ static void system_init(void)
         t->engine=t->eng_req=ENGI_MATRIX;
         apply_preset_to(t,TRK_DEF[k][1]); /* no IRQ enable inside this helper */
         for(unsigned i=0;i<4;++i) t->p[P_DIST+i]=0;
-        pat_sig[k]=steps_sig(t);pat_last[k]=0;
     }
     panic_req=0;
     project_quiet_end(f);

@@ -5,8 +5,7 @@
  *   1 SELECT walks the section's pages as one chain (no levels, no zoom), stopping at its first and last page.
  *   2 The section's button: from another section, the page last shown there; already inside, the first page of the
  *     next group (round).
- *   3 PRESETS loads presets: the sounds everywhere, the patterns in SEQ (the PHRASES loader), the genre in GEN; never a
- *     page, a track or a module (ui_input.c presets_turn).
+ *   3 PRESETS browses sounds; never a page, track, or module.
  *   4 A page that picks something picks it with KNOB 1 (the step, the bar, the slot, the kit's sound ..); the track is
  *     ALGORITHM's.
  *   5 A button held is its layer, as before (ui_layer.c); held + SELECT: HOME GEN, EDIT SEQ LFO FX their dice, GLO the
@@ -70,9 +69,6 @@ static const nv_t CE_GLO[] = {NV("MIXER", 0, 0, 0), NV("ZONES", 0, 0, 0), NV("TU
                               NV("GLOBAL", 0, 1, 1), NV("SYSTEM", 0, 2, 2)
 #if (defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT) || (defined(MASHINA_EMU_BLE) && MASHINA_EMU_BLE)
                               , NV("BLUETOOTH", 0, 2, 2)
-#endif
-#if MASHINA_USB_BACKUP
-                              , NV("USB STORAGE", 0, 2, 2)
 #endif
 };
 static const ng_t CG_GLO[] = {{"MIX", 0}, {"GLOBAL", 0}, {"SYSTEM", 0}};
