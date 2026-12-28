@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""Private, read-only-bank MATRIX preview; MASHINA LOADER installation only.
+
+Never enables app persistence, OTA entry or any new flash partition. A
+real target link, verified SDK, valid loader, and exact whole-flash
+installation simulation are required before an artifact is written.
+"""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import build
+import fm1pkg_make as pkg
+import matrix_link
+
+LOADER_REF = "a62e64c89900ccaf4d232723caae16bb0857c374"
+PRODUCT = "FM-1_950"
+VERSION = "v0.1-preview"
+FILENAME = "MASHINA-MATRIX-v0.1-preview.fwsc"
+APP_FIRST, APP_END, CAPACITY = 0x4000, 0x93000, 0x100000
+
+def audit_install(loader, package, flash_image, work):
+    """Run the actual MASHINA LOADER portable planner/writer on this package.
+    Its test harness verifies the backup, seals writes and readbacks, models
+    NOR erases/programs, writes the header sector last, and verifies all
+    256 sectors. We independently compare the entire resulting flash."""
+    loader = loader.resolve()
+    actual = subprocess.check_output(["git", "-C", loader, "rev-parse", "HEAD"], text=True).strip()
+    if actual != LOADER_REF:
+        raise SystemExit("MASHINA LOADER audit checkout does not match the pinned revision")
+    if len(flash_image) != APP_END:
+        raise SystemExit("Preview must use the existing app-only package range")
+    subprocess.run(["make", "-C", loader, "build/standard-test"], check=True)
+    gate = work / "chip-gate"
+    subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-Wall", "-Wextra", "-Werror",
+                    "-DML_STANDARD_INSTALL=1", "-I"+str(loader/"src/flash"),
+                    "-I"+str(loader/"src/firmware"), build.SRC/"tests/matrix/preview_chip_gate.c",
+                    "-o", gate], check=True)
+    subprocess.run([gate], check=True)
+    # The independent upstream Python fixture constructs a valid single-bank
+    # device header/config key. Add distinct sentinel data outside the app
+    # to expose any stray erase (bootloader, user store, recovery, key/MAC).
+    sys.path.insert(0, str(loader/"tests"))
+    import test_standard
+    audit = loader/"build/standard-test"
+    report = []
+    for chip, tag, seed in (("856014", b"MASHINA-FM1-LIB96-MPS2-ABI-0001", 0x35),
+                            ("B36014", b"UNRELATED-FIRMWARE", 0xC2)):
+        initial = test_standard.raw_flash(APP_END, tag)
+        device = bytearray(((i^(i>>8)^seed)&255) for i in range(CAPACITY))
+        device[:len(initial)] = initial
+        before, after = work/"before.bin", work/"after.bin"
+        before.write_bytes(device)
+        if after.exists():
+            after.unlink()
+        result = subprocess.run([audit, package, before, after, "ok"], check=True,
+                                capture_output=True, text=True)
+        print(result.stdout, end="")
+        expected = bytearray(device)
+        expected[APP_FIRST:APP_END] = flash_image[APP_FIRST:APP_END]
+        if ("PLAN OK 143 0 " not in result.stdout
+            or "INSTALL OK verified 256 reset 0 " not in result.stdout
+            or after.read_bytes() != expected):
+            raise SystemExit(f"Unexpected {chip} installation write set")
+        report.append(f"{chip}: 143 app sectors, no resource/reset sectors; all 256 verified; outside app unchanged (simulation)")
+    # These failure modes must leave no output flash and no erase.
+    for mode, reason in (("wrong-backup","BACKUP DOES NOT MATCH DEVICE"),
+                         ("changed-source","FWSC SECTOR READ OR CRC ERROR")):
+        if after.exists():
+            after.unlink()
+        r = subprocess.run([audit, package, before, after, mode], capture_output=True, text=True)
+        if r.returncode == 0 or reason not in r.stdout or after.exists():
+            raise SystemExit("Installer did not reject "+mode)
+        report.append(mode+": rejected before erase")
+    print("\n".join(report))
+    return report
+
+def main():
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--one-fm1-read-only-preview", action="store_true", required=True)
+    ap.add_argument("--loader-audit", type=Path, required=True)
+    args=ap.parse_args()
+    # Remove old preview output first; a failed build can never leave a
+    # stale package for upload. The inherited packager remains blocked.
+    dest=build.OUT/"matrix-preview"
+    if dest.exists():
+        shutil.rmtree(dest)
+    img=matrix_link.link_checked(PRODUCT, VERSION)
+    for rel, sha in build.SDK_SHA256.items():
+        if hashlib.sha256(pkg.sdk_file(rel)).hexdigest()!=sha:
+            raise SystemExit("SDK integrity mismatch: "+rel)
+    ota=build.build_loader()
+    flash=pkg.flash_image(img, pkg.KEY)  # no inherited layout marker or resource
+    raw=pkg.ufw(flash, ota, PRODUCT)
+    with tempfile.TemporaryDirectory(prefix="matrix-package-audit-", dir=build.OUT) as tmp:
+        work=Path(tmp)
+        candidate=work/"candidate.fwsc"
+        candidate.write_bytes(raw)
+        report=audit_install(args.loader_audit, candidate, flash, work)
+    # Only after all checks have passed is this candidate promoted to a
+    # downloadable preview artifact. No published release or updater.
+    dest.mkdir()
+    (dest/FILENAME).write_bytes(raw)
+    (dest/"SHA256SUMS").write_text(f"{hashlib.sha256(raw).hexdigest()}  {FILENAME}\n")
+    (dest/"INSTALL-AUDIT.txt").write_text(
+        "MATRIX factory-bank-only preview — no runtime flash writes\n"
+        +f"Target app: {len(img)} bytes; package: {len(raw)} bytes\n"
+        +f"Installer reference: MASHINA LOADER {LOADER_REF}\n"
+        +"\n".join(report)+"\n")
+    shutil.copy(build.OUT/"matrix-link-report.txt",dest/"TARGET-LINK.txt")
+    (dest/"READ-ME-FIRST.txt").write_text(
+        "Experimental MASHINA MATRIX factory-bank preview for ONE FM1.\n"
+        "Use the latest MASHINA LOADER on previously tested old-chip FM1 hardware.\n"
+        "Do not use the usual M-UPGRADE or web installer for this preview.\n"
+        "Export your existing performance data, ensure a recovery firmware is available,\n"
+        "and use MASHINA LOADER's same-device backup/dry-run/verification workflow.\n"
+        "Cancel if the loader reports incompatibility or fails BACKUP MATCH OK.\n"
+        "MATRIX has three read-only 2x2 banks, four sounds, six tracks, and RAM-only saves.\n"
+        "No USB bank import, permanent storage, restore-last or built-in update entry.\n"
+        "Both chip write sets were checked in host simulation; only old-chip FM1 has prior\n"
+        "physical installer verification. MATRIX sound/boot/USB hardware still untested.\n")
+    shutil.copytree(build.SRC/"LICENSES",dest/"LICENSES")
+    for n in ("LICENSE","LICENSING.md"):
+        shutil.copy(build.SRC/n,dest/n)
+    ox=build.SRC/"assets/fonts/OFL-Oxanium.txt"
+    if ox.exists():
+        shutil.copy(ox,dest/"LICENSES"/ox.name)
+    print("Verified private preview package:",dest/FILENAME)
+
+if __name__ == "__main__":
+    main()

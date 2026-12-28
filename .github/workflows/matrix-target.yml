@@ -5,6 +5,7 @@ on:
     paths:
       - 'firmware/**'
       - 'tools/**'
+      - 'tests/matrix/preview_chip_gate.c'
       - '.github/workflows/matrix-target.yml'
   workflow_dispatch:
 permissions:
@@ -34,8 +35,38 @@ jobs:
             sudo apt-get install -y libtinfo5
           fi
           echo "JIELI_TOOLCHAIN=$HOME/.jieli/toolchain" >> "$GITHUB_ENV"
-      - name: Link the read-only-bank MATRIX application
-        run: python tools/matrix_link.py
+      - uses: actions/cache@v4
+        with:
+          path: ~/fw-AC79_AIoT_SDK/cpu/wl82/tools
+          key: matrix-ac79-sdk-d179b448
+      - name: Prepare the proven SDK packaging files
+        run: |
+          retry() { for d in 0 5 15 30; do sleep "$d"; "$@" && return 0; done; return 1; }
+          T="$HOME/fw-AC79_AIoT_SDK/cpu/wl82/tools"
+          if [ ! -s "$T/uboot.boot" ] || [ ! -s "$T/cfg_tool.bin" ] || [ ! -s "$T/cfg/eq_cfg_hw.bin" ]; then
+            rm -rf "$HOME/fw-AC79_AIoT_SDK"
+            retry git clone --filter=blob:none --no-checkout https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK.git "$HOME/fw-AC79_AIoT_SDK"
+            cd "$HOME/fw-AC79_AIoT_SDK"
+            git sparse-checkout set --no-cone /cpu/wl82/tools/uboot.boot /cpu/wl82/tools/cfg_tool.bin /cpu/wl82/tools/cfg/eq_cfg_hw.bin
+            retry git checkout d179b4484759423312073f5fbb232501aa491047
+          fi
+          echo "AC79_SDK=$HOME/fw-AC79_AIoT_SDK" >> "$GITHUB_ENV"
+      - name: Checkout the verified MASHINA LOADER installation planner
+        uses: actions/checkout@v4
+        with:
+          repository: MishaMashinaMM/mashina-loader
+          ref: a62e64c89900ccaf4d232723caae16bb0857c374
+          path: build/loader-audit
+          persist-credentials: false
+      - name: Link, build and verify the app-only FWSC preview
+        run: python tools/matrix_preview.py --one-fm1-read-only-preview --loader-audit build/loader-audit
+      - name: Upload the verified single-device preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: MASHINA-MATRIX-v0.1-preview
+          path: build/matrix-preview/
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload link evidence only (never a firmware image)
         if: always()
         uses: actions/upload-artifact@v4

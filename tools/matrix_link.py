@@ -9,9 +9,7 @@ import build
 from matrix_generate import generate
 
 # Do not invoke the inherited packager's main(), even on a successful link.
-def main():
-    if len(sys.argv) != 1:
-        raise SystemExit("matrix_link.py takes no arguments and never packages firmware.")
+def link_checked(product="MATRIX-DEV", version="v0.1-link"):
     # A link report must always represent the same safe preview configuration.
     # Refuse overrides rather than quietly masking a requested unsafe mode.
     for key in (
@@ -26,8 +24,8 @@ def main():
             raise SystemExit(f"Unsafe option for MATRIX link-only preview: {key}")
         os.environ[key] = "0"
     os.environ["FELUCCA_NO_SEQUENCER"] = "1"
-    build.PRODUCT = "MATRIX-DEV"
-    build.VERSION = "v0.1-link"
+    build.PRODUCT = product
+    build.VERSION = version
     build.OUT.mkdir(parents=True, exist_ok=True)
     build.GEN.mkdir(parents=True, exist_ok=True)
     # No compiler/SDK download from this script. The workflow prepares the
@@ -40,6 +38,9 @@ def main():
     img, syms, dis, rt = build.build_app(matrix_link=True)
     errors, notes = build.check(img, syms, dis, rt)
     errors.extend(build.mmio_check())
+    for name in ("fl_erase4k_ram", "fl_prog_ram", "ota_commit", "ota_boot_cleanup"):
+        if re.search(r"\s"+name+r"(?:\.[\w.]+)?$", syms, re.M):
+            errors.append("Unexpected runtime flash/update symbol: "+name)
     # Verify the three compiled MTR1 byte arrays are exactly the generated
     # banks, located inside the application image rather than writable RAM.
     for bank in ("additive", "fm", "formant"):
@@ -63,6 +64,12 @@ def main():
     print("\n".join(report))
     if errors:
         raise SystemExit("MATRIX target link audit failed")
+    return img
+
+def main():
+    if len(sys.argv) != 1:
+        raise SystemExit("matrix_link.py takes no arguments and never packages firmware.")
+    link_checked()
     return 0
 
 if __name__ == "__main__":

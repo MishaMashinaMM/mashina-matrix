@@ -37,10 +37,29 @@ export JIELI_TOOLCHAIN="$HOME/.jieli/toolchain"
 python3 tools/matrix_link.py
 ```
 
-The new **MATRIX target link audit** Actions workflow prepares the compiler
+The standalone link entry point prepares the compiler
 and the actual UI assets, links the app and checks the original XIP, RAM,
 pool, stack/call reach, MMIO rules and exact embedded bank bytes. It
-uploads the map, symbol table, disassembly and audit report only. The
+produces the map, symbol table, disassembly and audit report only. The
 temporary linked application is not a permitted device image. This path
 does not build the OTA loader, run the inherited packager or produce a
 FWSC. A passing target link is necessary, not sufficient, for flashing.
+
+
+## Stage 4C1: guarded one-device factory-bank preview
+
+The target workflow now additionally verifies SDK hashes, builds the
+inherited RAM loader and constructs a candidate `FM-1_950` package. It
+checks that the pinned MASHINA LOADER standard installer supports both
+1 MiB chip IDs, runs the real package through that loader's host
+planner/writer, requires 143 app sectors and zero resource/reset sectors,
+compares all 256 sectors with independently expected contents, and rejects
+wrong backups and changed sources before erase. Only then does it upload
+`MASHINA-MATRIX-v0.1-preview` (FWSC, checksum, read-me, gates and licenses).
+The first test is via MASHINA LOADER on one previously tested old-chip FM1;
+new-chip compatibility remains unverified on physical hardware.
+
+No runtime flash writes, built-in OTA, USB bank import or permanent saves.
+No normal package/release via `build.py`. The preview does not establish a
+writable MATRIX data-partition layout. Full backups/restore and final storage
+remain gated until the independent physical path is verified.
