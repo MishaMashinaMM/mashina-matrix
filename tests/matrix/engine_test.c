@@ -103,6 +103,77 @@ static probe_result voice_probe(track_t *t, int cut,unsigned ax,unsigned bx,
     return (probe_result){e,hash};
 }
 
+/* Verify the real runtime settings are captured instead of preset IDs.
+ * Run before notes/audio are started, matching the restore contract. */
+static void test_performance(void)
+{
+    mx_performance original, saved, again, corrupt;
+    assert(mxp_capture(&original,"ORIGINAL"));
+    for(unsigned i=0;i<MXP_TPARAM;++i) {
+        assert(mxp_index(mxp_track_ids[i])==i); /* no duplicate schema IDs */
+        for(unsigned k=0;k<6;++k) {
+            const param_desc_t *d=track_desc(&trk[k],mxp_track_ids[i]);
+            trk[k].p[mxp_track_ids[i]]=k%2?d->min:d->max;
+        }
+    }
+    for(unsigned i=0;i<MXP_GPARAM;++i) {
+        for(unsigned j=0;j<i;++j) assert(mxp_global_ids[i]!=mxp_global_ids[j]);
+        song.g[mxp_global_ids[i]]=GP[mxp_global_ids[i]].max;
+    }
+    /* Require actual resident banks 0,1,2 plus explicitly empty 7. */
+    for(unsigned k=0;k<6;++k) {
+        trk[k].p[P_E0]=k%3; trk[k].p[P_E1]=k==5?7:(k+1)%3;
+        midi_rx[k]=(uint8_t)(16-k); midi_transpose[k]=(int8_t)(k-3);
+        midi_fine[k]=(int8_t)(k*10-30); midi_fixed_vel[k]=99;
+        drum_track_delay[k]=12; midi_zone[k][0]=12; midi_zone[k][1]=84;
+        midi_zone[k][2]=20; midi_zone[k][3]=120;
+    }
+    song.sel=5; song.octave=-3; midi_live_rx[0]=2;
+    macro_v[3]=102; global_eq_gain[0]=-15; global_eq_gain[1]=15; global_eq_on=0;
+    fx_quality[0]=0; fx_quality[1]=1;
+    cm_count=2;
+    uint8_t cm[2][7]={{23,0x53,ENGI_MATRIX,P_LN10,4,9,127},
+                      {17,0x10,ENGI_MATRIX,P_E6,7,0,127}};
+    memcpy(cm_rows,cm,sizeof cm);
+    assert(mxp_capture(&saved,"TEST LIVE"));
+    assert(mxp_validate(saved.b,sizeof saved.b)==MXP_OK);
+    assert(mxp_restore(original.b,sizeof original.b)==MXP_OK);
+    /* Every one-byte change invalidates the CRC, including metadata. */
+    for(unsigned i=0;i<MXP_BYTES;++i) {
+        corrupt=saved; corrupt.b[i]^=1;
+        assert(mxp_validate(corrupt.b,MXP_BYTES)==MXP_BAD);
+    }
+    assert(mxp_validate(saved.b,MXP_BYTES-1)==MXP_BAD);
+    assert(mxp_validate(saved.b,MXP_BYTES+1)==MXP_BAD);
+    assert(mxp_validate(0,MXP_BYTES)==MXP_BAD);
+    /* Re-sealed malicious input still fails field validation. */
+    const unsigned bad_offsets[]={MXP_SEL,MXP_TRACKS,MXP_OCT,MXP_EQ,
+        MXP_TRACK+mxp_index(P_E0),MXP_TRACK+MXP_MIDI,MXP_CC,MXP_CC+3,
+        MXP_CC+1+2*MXP_CC_BYTES,MXP_BANKS+8*6,MXP_NAME};
+    for(unsigned i=0;i<NELEM(bad_offsets);++i) {
+        corrupt=saved; corrupt.b[bad_offsets[i]]=255; mxp_seal(&corrupt);
+        assert(mxp_restore(corrupt.b,MXP_BYTES)==MXP_BAD);
+    }
+    /* A valid project with different resident waveforms must not load. */
+    uint32_t crc=matrix_bank_crcs[1]; matrix_bank_crcs[1]^=1;
+    assert(mxp_restore(saved.b,MXP_BYTES)==MXP_BANK_MISMATCH);
+    matrix_bank_crcs[1]=crc;
+    matrix_bank_sizes[7]=6160; matrix_bank_crcs[7]=crc;
+    assert(mxp_restore(saved.b,MXP_BYTES)==MXP_BANK_MISMATCH);
+    matrix_bank_sizes[7]=matrix_bank_crcs[7]=0;
+    assert(mxp_capture(&again,"ORIGINAL"));
+    assert(!memcmp(original.b,again.b,MXP_BYTES)); /* rejected loads change nothing */
+    /* Unreferenced slot changes don't invalidate a project. */
+    matrix_bank_crcs[6]=0x12345678; matrix_bank_sizes[6]=6160;
+    assert(mxp_restore(saved.b,MXP_BYTES)==MXP_OK);
+    matrix_bank_crcs[6]=matrix_bank_sizes[6]=0;
+    assert(mxp_capture(&again,"TEST LIVE"));
+    assert(!memcmp(saved.b,again.b,MXP_BYTES));
+    assert(!memcmp(cm_rows,cm,sizeof cm));
+    assert(mxp_restore(original.b,MXP_BYTES)==MXP_OK);
+    printf("MXP1: %u-byte six-track live performance, CRC, invalid fields, bank identity and atomic rejection PASS\n",(unsigned)MXP_BYTES);
+}
+
 int main(int argc,char **argv)
 {
     assert(argc==4);
@@ -176,6 +247,7 @@ int main(int argc,char **argv)
     mc_host=1; /* native simulation of dispatch across both logical cores */
     gov_cap=24; /* deliberate host stress allowance, not a hardware promise */
     for(unsigned i=0;i<NPART;++i) set_matrix(&trk[i],i%NELEM(MATRIX_PRESETS));
+    test_performance();
     assert(!render_half_available(&trk[0]) && !render_half_set(0,RATE_22K));
     assert(!render_half_set(0,RATE_11K));
     assert(voice_weight(&trk[0])==8);

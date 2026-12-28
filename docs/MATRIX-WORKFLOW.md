@@ -75,3 +75,29 @@ read-only storage checks and quiesced USB import/mount path to the actual
 device, restore persistence with explicit MATRIX-only write guards, and
 only afterwards produce an installable test image. No physical flash
 headroom, polyphony or SUM1 operation is claimed at this point.
+
+## Stage 4B1: performance snapshot
+
+The native MXP1 record is exactly 1000 bytes (including a 12-character name,
+size and CRC32). Its fixed v1 ordered field schema stores actual sound/FX
+parameters for six tracks, global effects, EQ, tempo/tuning, macros, selected
+track/octave, 4/6-track activity, MIDI channels/zones, transpose/fine, fixed
+velocity/onset and up to 32 CC macro rows. Each parameter stores its offset
+from its descriptor minimum; CC assignments reference the MATRIX schema,
+not retired engine IDs. Descriptor ranges/order are part of v1 and require
+a version change if altered.
+
+Every referenced bank slot stores its exact MTR1 byte length and full-file
+CRC32 cached at bind; empty required slots must remain empty. Unreferenced
+slots are not dependencies. Waveform bytes themselves are not duplicated
+in MXP1. Validation rejects mismatches, malformed fields and incorrect
+size/CRC before any runtime change.
+
+Native tests capture/restore all saved control values, reject every
+single-byte corruption, re-sealed invalid fields and bank mismatches, and
+verify rejected loads leave settings unchanged. The runtime restore helper
+requires a stopped/quiesced engine; its future panel integration must reset
+voices/automation and resync controls. The existing project/preset UI and
+legacy codec have not yet been replaced; the format does not yet include
+device-level preferences, learned MIDI tables or stored bank contents.
+No physical storage/USB write or backup flow is enabled.

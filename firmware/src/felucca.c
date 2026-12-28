@@ -180,6 +180,7 @@
 #endif
 #include "song_chain.c"
 #include "seq.c"
+#include "matrix/matrix_performance.c"
 #include "audio.c"
 
 /* -------------------------------------------------------------- UI --- */

@@ -11,6 +11,8 @@
 typedef struct { const void *bytes; size_t length; } matrix_blob;
 static mx_bank matrix_banks[MATRIX_BANK_SLOTS];
 static uint8_t matrix_banks_bound;
+/* Content identity cached only at the quiesced bind boundary. */
+static uint32_t matrix_bank_sizes[MATRIX_BANK_SLOTS], matrix_bank_crcs[MATRIX_BANK_SLOTS];
 
 /* Startup only, before audio starts. Validate the complete set, then publish
  * it once. Caller owns immutable backing bytes for the whole audio session.
@@ -28,7 +30,12 @@ static int matrix_bind_banks(const matrix_blob *blobs, unsigned count)
     unsigned active = 0;
     for (unsigned i = 0; i < count; ++i) active += checked[i].payload != 0;
     if (!active) return 0;
-    for (unsigned i = 0; i < MATRIX_BANK_SLOTS; ++i) matrix_banks[i] = checked[i];
+    for (unsigned i = 0; i < MATRIX_BANK_SLOTS; ++i) {
+        matrix_banks[i] = checked[i];
+        matrix_bank_sizes[i] = checked[i].payload ? (uint32_t)blobs[i].length : 0;
+        matrix_bank_crcs[i] = checked[i].payload ?
+            ~mx_crc_update(0xffffffffu, blobs[i].bytes, blobs[i].length) : 0;
+    }
     matrix_banks_bound = 1;
     return 1;
 }
