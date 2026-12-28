@@ -1069,25 +1069,10 @@ static void sound_name(const track_t *t, char *b)
     const engine_t *e = trk_engp(t);
     b[0] = 0;
     if(!t->user && t->preset==MXP_PRESET_NONE) {str_cpy(b,"PROJECT SOUND",16);return;}
-#if MASHINA_FLAT_PROJECTS
-    if(fpl_snapshot_name(t,b)){}
-    else
-#endif
     if (user_of(t) < UP_SLOTS)
         up_name(user_of(t), b);
-#if FELUCCA_LIB32
-    else if (t->user > UP_SLOTS && t->user <= UP_SLOTS + LIB_FACTORY_SLOTS)
-        library_track_name(t, b);
-#endif
     else if (e->npresets)
         str_cpy(b, e->presets[t->preset % e->npresets].name, 16);
-#if MASHINA_FLAT_PROJECTS
-    if(fpl_preset_modified(t)){
-        uint32_t n=str_len(b);
-        if(n>14u)n=14u;
-        b[n++]='*';b[n]=0;
-    }
-#endif
 }
 
 /* (0.9.2, rule 6) the tabs on top, as the approved mock-up (navegacion.html): the section's groups (the menu's tabs, a
@@ -2049,21 +2034,6 @@ static void draw_columns(void)
         draw_column(3, "SLEW", val, unit, t->p[P_MSSLW] ? VAL(3u) : T_DIM, RATIO(&TP[P_MSSLW], t->p[P_MSSLW]), ICON_GLIDE);
         return;
     }
-    if (fop_page(cur_page()->graph)) {                   /* (0.6.10) FM6: OP, then three of its bytes (ui_fm6op.c) */
-        for (c = 0; c < 4u; c++) {
-            const char *lb, *u;
-            int32_t r;
-            uint32_t ic;
-            int on;
-            if (!fop_ok()) {                             /* (the engine changed before ui_draw left the page) */
-                draw_column(c, "", "", "", T_THEME, -1, ICON_NONE);
-                continue;
-            }
-            on = fop_card(c, &lb, val, &u, &r, &ic);
-            draw_column(c, lb, val, u, on ? VAL(c) : T_DIM, r, ic);
-        }
-        return;
-    }
     if (cur_page()->graph == GR_MOD) {                   /* SLOT, then that slot's SRC DST AMT */
         const track_t *t = TSEL;
         uint32_t id = P_M1SRC + 3u * mod_ui_slot;
@@ -2945,10 +2915,6 @@ static void draw_mixer_table(void)
         const engine_t *e = trk_engp(t);
         if (user_of(t) < UP_SLOTS)
             up_name(user_of(t), vname);
-#if FELUCCA_LIB32
-        else if (t->user > UP_SLOTS && t->user <= UP_SLOTS + LIB_FACTORY_SLOTS)
-            library_track_name(t, vname);
-#endif
         else if (e->npresets)
             str_cpy(vname, e->presets[t->preset % e->npresets].name, 13);
         else
@@ -2961,17 +2927,6 @@ static void draw_mixer_table(void)
             cv_text(18, ry + CAP_IN(S, 20), &AF_S, "M", nc);
         }
         /* voice (clipped to column) */
-#if MASHINA_FLAT_PROJECTS
-        /* Keep the asterisk visible even if the 12-character name
-         * must be shortened to fit the narrow mixer column. */
-        uint32_t vn=str_len(vname);
-        if(vn && vname[vn-1u]=='*'){
-            char fitted[16];vname[vn-1u]=0;
-            text_fit(fitted,sizeof fitted,vname,&AF_S,voice_w-text_w(&AF_S,"*")-1);
-            uint32_t n=str_len(fitted);fitted[n++]='*';fitted[n]=0;
-            cv_free_text(28,ry+CAP_IN(S,20),&AF_S,fitted,tc,row_bg,voice_w);
-        }else
-#endif
         cv_free_text(28, ry + CAP_IN(S, 20), &AF_S, vname, tc, row_bg, voice_w);
         if (zones) {
             /* Same 6-row geometry as MIXER; each of K1-K4 maps to
@@ -3334,9 +3289,6 @@ static void draw_perf_monitor(int full)
     if (!full && now-last_ms<250u) {ui.force=0;return;}
     last_ms=now;
     uint32_t ticks[MON_TRACKS], count[MON_TRACKS]={0}, held[MON_TRACKS]={0};
-#if MASHINA_FLAT_PROJECTS
-    uint32_t rate_count[3]={0};
-#endif
     uint32_t cpu,peak,budget,cap;
     uint32_t tight,dual,configured,mode,automatic,fx;
     uint32_t blocks=0,fxsum=0,winpeak=0;
@@ -3349,9 +3301,6 @@ static void draw_perf_monitor(int full)
             const voice_t *p=&trk[t].v[v];
             if(!p->active || p->stage==4u)continue;
             ++count[t];held[t]+=!!p->gate;
-#if MASHINA_FLAT_PROJECTS
-            if(t<trk_live && (p->env_out || p->stage!=2u))++rate_count[render_actual_rate(&trk[t],p)];
-#endif
         }
         ticks[t]=(t>=trk_live || (!count[t] && mix_msil))?0u:mc_tk[t];
     }
@@ -3370,11 +3319,7 @@ static void draw_perf_monitor(int full)
         lcd_fill(0,0,240,240,T_BG);
         cv_begin(240,20,T_BG);
         cv_text(5,3,&AF_M,"PERFORMANCE",T_VALUE);
-#if MASHINA_FLAT_PROJECTS
-        cv_text_r(235,4,&AF_S,"ALGO: TRACK",T_DIM,T_BG);
-#else
         cv_text_r(235,4,&AF_S,"T1-T6",T_DIM,T_BG);
-#endif
         cv_blit(0,0);
         cv_begin(240,17,T_BG);
         cv_text(4,2,&AF_S,"TR",T_DIM);
@@ -3468,16 +3413,8 @@ static void draw_perf_monitor(int full)
             monitor_mode_notice==MON_MODE_QUARTER?": 11K":monitor_mode_notice==MON_MODE_HALF?": 22K":": FULL",sizeof b-str_len(b));
         cv_text(5,30,&AF_S,b,monitor_mode_notice>=MON_MODE_BUSY?T_ACCENT:T_VALUE);
     }else{
-#if MASHINA_FLAT_PROJECTS
-        cv_text(5,30,&AF_S,"K1: RATE",T_VALUE);
-        str_cpy(b,"F/22/11 ",sizeof b);fmt_int(b+str_len(b),rate_count[RATE_FULL]);
-        str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),rate_count[RATE_22K]);
-        str_cpy(b+str_len(b),"/",2);fmt_int(b+str_len(b),rate_count[RATE_11K]);
-        cv_text_r(235,30,&AF_S,b,T_DIM,T_BG);
-#else
         cv_text(5,30,&AF_S,"K1: FULL / 22K",T_VALUE);
         cv_text_r(235,30,&AF_S,"ALGO: TRACK",T_DIM,T_BG);
-#endif
     }
 #else
     cv_text(5,30,&AF_S,"PLAY: EXIT",T_DIM);

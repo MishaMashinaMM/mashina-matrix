@@ -35,9 +35,6 @@ static const uint16_t SCALE_MASK[] = {
 
 #define KB_SILENT 255u
 static uint32_t kb_prev;
-#if MASHINA_FLAT_PROJECTS
-static volatile uint8_t live_recall_on;
-#endif
 static volatile uint8_t kb_boot_hold;    /* #137: set from power-on to the end of the splash (main.c): the keys sound nothing,
                                           * and one held across its end stays silent until it is let go and pressed again */
 static uint8_t kb_note[27], kb_trk[27];  /* per key: the note it started and on which track */
@@ -1208,11 +1205,6 @@ static void keyboard_block(void)
             continue;
         if ((cur >> k) & 1u) {                    /* the selected track; the key-up goes to the same one */
             kb_trk[k] = song.sel;
-#if MASHINA_FLAT_PROJECTS
-            /* UI consumes physical key edges; ISR never synthesizes those
-             * notes. Existing held notes still receive normal key-up. */
-            if(live_recall_on){kb_note[k]=KB_SILENT;continue;}
-#endif
             if (kb_asleep) {                      /* (SCREEN OFF: the wake press is swallowed) */
                 kb_note[k] = KB_SILENT;
                 continue;
@@ -1847,7 +1839,6 @@ static void chord_glide(track_t *t, const uint8_t *nn, const uint8_t *vv, uint32
             int32_t d;
             if (mo_out[ti][o[i]]) { mo_send(0x80u | trk_midi_ch(ti), mo_out[ti][o[i]] - 1u, 0); mo_out[ti][o[i]] = 0; }
             v->note = n[i];
-            glide_from_trk(t, v);                       /* (0.9.8) VOICE's S-curve from where it sounds */
             v->pitch16 = ((int32_t)n[i] + tr) * 16 + t->pfx_rpit;
             d = v->pitch16 - v->pitch_cur;
             v->gstep = glide_q8(d, ticks);
@@ -1872,7 +1863,6 @@ static void chord_glide(track_t *t, const uint8_t *nn, const uint8_t *vv, uint32
                     }
         } else if (v) {                                 /* an old one left: to the nearest new note, fading out */
             int32_t d;
-            glide_from_trk(t, v);
             v->pitch16 = (cg_near(o[i], n, b, 0) + tr) * 16 + t->pfx_rpit;
             d = v->pitch16 - v->pitch_cur;
             v->gstep = glide_q8(d, ticks);

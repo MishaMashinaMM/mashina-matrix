@@ -284,6 +284,38 @@ static void test_sounds(void)
            (unsigned)MXS_BYTES,(unsigned)MXS_SLOTS);
 }
 
+static void test_matrix_randomization(void)
+{
+    track_t *t=&trk[0];
+    int16_t original[P_COUNT], baseline[P_COUNT];
+    memcpy(original,t->p,sizeof original);
+    const uint8_t eligible[]={P_E2,P_E4,P_E5,P_E6,P_E7,P_LN8,P_LN9,P_DIST};
+    uint8_t pool[16];unsigned n=random_sound_pool(t,pool,sizeof pool);
+    assert(n==NELEM(eligible));
+    for(unsigned i=0;i<NELEM(eligible);++i) {
+        unsigned j=0;while(j<n && pool[j]!=eligible[i])++j;
+        assert(j<n);t->p[eligible[i]]=64;
+    }
+    memcpy(baseline,t->p,sizeof baseline);
+    random_sound_changed(0);
+    midi_control(12,85,127);
+    unsigned changed=0;
+    for(unsigned id=0;id<P_COUNT;++id) if(t->p[id]!=baseline[id]) {
+        assert(random_sound_param(t,id));++changed;
+    }
+    assert(changed==2 && random_variation_active[0]);
+    midi_control(12,86,127);
+    for(unsigned id=0;id<P_COUNT;++id)
+        if(!random_sound_param(t,id))assert(t->p[id]==baseline[id]);
+    /* A later deliberate edit of non-variation controls must survive reset. */
+    t->p[P_E0]=7;t->p[P_LN10]=12;t->p[P_PAN]=14;t->p[P_AMODE]=2;
+    midi_control(12,87,127);random_reset_poll();
+    for(unsigned i=0;i<NELEM(eligible);++i)assert(t->p[eligible[i]]==64);
+    assert(t->p[P_E0]==7 && t->p[P_LN10]==12 && t->p[P_PAN]==14 && t->p[P_AMODE]==2);
+    assert(!random_variation_active[0]);
+    memcpy(t->p,original,sizeof original);random_sound_changed(0);
+    puts("MATRIX MIDI variation: exact eight safe controls, CC85/86/87 and isolated reset PASS");
+}
 int main(int argc,char **argv)
 {
     assert(argc==4);
@@ -331,6 +363,8 @@ int main(int argc,char **argv)
     unsigned xy_found=0, visible=0, filters=0;
     for(unsigned i=0;i<NPAGES;++i) {
         assert(strcmp(PAGES[i].title,"PHRASES") && strcmp(PAGES[i].title,"USB STORAGE"));
+        assert(strcmp(PAGES[i].title,"WORDS") && strcmp(PAGES[i].title,"OPERATOR") &&
+               strcmp(PAGES[i].title,"OP ENV") && strcmp(PAGES[i].title,"OPERATOR 2"));
         if(matrix_edit_page(&PAGES[i])) {
             visible++;
             if(!strcmp(PAGES[i].title,"FILTER")) { assert(PAGES[i].id[1]==P_E4);filters++; }
@@ -360,6 +394,7 @@ int main(int argc,char **argv)
     for(unsigned i=0;i<NPART;++i) set_matrix(&trk[i],i%NELEM(MATRIX_PRESETS));
     test_performance();
     test_sounds();
+    test_matrix_randomization();
     assert(!render_half_available(&trk[0]) && !render_half_set(0,RATE_22K));
     assert(!render_half_set(0,RATE_11K));
     assert(voice_weight(&trk[0])==8);
@@ -376,6 +411,8 @@ int main(int argc,char **argv)
         assert(!held(&trk[i],48+i)->vjit);
     }
     assert(active_count()==12);
+    assert(voice_work(0).work==12u*voice_weight(&trk[0]));
+    for(unsigned i=0;i<NPART;++i)assert(mc_cost(&trk[i])==1u+2u*voice_weight(&trk[i]));
     voice_t *v=held(&trk[0],48), *v2=held(&trk[0],60);
     trk[0].p[P_ED_SHP]=0;
     trk[0].p[P_LD_SHP]=0;

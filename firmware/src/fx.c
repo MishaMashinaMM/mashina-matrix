@@ -2523,26 +2523,13 @@ static __attribute__((noinline)) void mc_job(uint32_t a)  /* core 1: the buses (
 }
 static uint32_t mc_cost(const track_t *t)               /* a part's share of the work, roughly: its voices by engine */
 {
-    const engine_t *e = ENGINES[t->engine];
-    uint32_t k, v = 0, w = e == &ENG_FM6 ? 4u : e == &ENG_LOFI || e == &ENG_NOISE ? 2u : 3u;
+    uint32_t k, v = 0, w = 3u;
 #if MASHINA_WEIGHTED_POLY
     w=voice_weight(t);
 #endif
-#if MASHINA_WEIGHTED_POLY && MASHINA_RENDER_EXPERIMENT
-    uint32_t work=0;
-    int discount=voice_half_discount(t);
-    for(k=0;k<NVOICE;k++)if(t->v[k].active){
-        ++v;
-        if(discount && voice_budget_half(t,&t->v[k]))
-            work+=voice_rate_weight(t,&t->v[k],w);
-        else work+=w;
-    }
-    return v ? 1u+work : 0u;
-#else
     for (k = 0; k < NVOICE; k++)
         v += t->v[k].active;
     return v ? 1u + v * w : 0u;
-#endif
 }
 /* (0.6.73) what each part really took, measured as it renders (on either core: TIMER4, 24 MHz), smoothed over a few
  * blocks; the split goes by it, the voices only breaking ties and starting a part that was silent (the host has no

@@ -148,3 +148,18 @@ of pattern data. USB-MIDI channel messages, USB audio, the bootloader-entry
 command and generic USB host/FAT helpers remain available as infrastructure.
 Physical backup/restore must be implemented for MATRIX's own formats and
 verified layout, not by enabling the inherited MASHINA storage switches.
+
+
+## Stage 4B5: dedicated sound controls
+
+The old FM6 engine, operator editor and speech/lyric generator and UI have
+been removed. Offline MATRIX FM and formant bank creation continues to work.
+The inherited reference/flat project codecs and flash preset-library catalogs
+have also been retired, leaving four MXP1 performance slots, 32 MXS1 user
+sounds and four compiled factory sounds. All physical storage remains locked.
+
+The reserved MIDI performance commands on channels 13–15 operate on tracks
+1–3 respectively: CC85 (moderate variation), CC86 (stronger variation) and
+CC87 (reset). Variations affect MIX, CUT, RES, oscillator A/B X/Y and DIST
+only. Reset restores those variation controls while preserving subsequent
+changes to bank selection, pitch, mixer, routing and other controls.

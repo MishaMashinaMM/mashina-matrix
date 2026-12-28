@@ -161,7 +161,7 @@ static inline void tsvf_coef_half(tsvf_t *c,int32_t cut,int32_t res)
  * require idle; project recall stops voices first. */
 enum { RATE_FULL, RATE_22K, RATE_11K };
 enum { RATE_FB_OFF, RATE_FB_22K, RATE_FB_FULL };
-static volatile uint8_t render_rate_fallback=MASHINA_FLAT_PROJECTS?RATE_FB_OFF:RATE_FB_FULL;
+static volatile uint8_t render_rate_fallback=RATE_FB_FULL;
 static uint8_t render_half_request[NPART];
 static inline int render_half_supported(uint32_t e)
 {
@@ -191,35 +191,10 @@ static inline uint32_t render_guarded_stride(const track_t *t,uint64_t max_inc)
 static inline uint64_t render_max_inc(uint64_t a,uint64_t b){return a>b?a:b;}
 static inline int8_t render_stride_mark(uint32_t stride){return stride==4u?3:1;}
 
-/* VOICE owns all generic state slots and uses vjit for WORDS. Keep
- * interpolation history and proof of actual rate separate (no voice ABI
- * or persisted data change). RATE persists across a silent/legato block;
- * ACTUAL is evidence for this block's allocator discount only. */
-enum { FMT_HALF_RATE=1u, FMT_HALF_ACTUAL=2u, FMT_QUARTER_RATE=4u };
-static uint8_t fmt_half_flags[NPART][NVOICE];
-static int32_t fmt_half_last[NPART][NVOICE];
-static inline uint8_t *fmt_half_flag(const track_t *t,const voice_t *v)
-{
-    return &fmt_half_flags[t-trk][v-t->v];
-}
-static inline int32_t *fmt_half_history(const track_t *t,const voice_t *v)
-{
-    return &fmt_half_last[t-trk][v-t->v];
-}
-static inline int render_half_actual(const track_t *t,const voice_t *v)
-{
-    return t->engine==ENGI_VOICE ? !!(*fmt_half_flag(t,v)&FMT_HALF_ACTUAL) : v->vjit==1 || v->vjit==3;
-}
-static inline void render_half_clear_actual(const track_t *t,voice_t *v)
-{
-    if(t->engine==ENGI_VOICE)*fmt_half_flag(t,v)&=(uint8_t)~FMT_HALF_ACTUAL;
-    else v->vjit=0;
-}
+/* MATRIX is FULL-only, including diagnostic rate accounting. */
 static inline uint32_t render_actual_rate(const track_t *t,const voice_t *v)
-{
-    if(!render_half(t) || !render_half_actual(t,v))return RATE_FULL;
-    return (t->engine==ENGI_VOICE ? !!(*fmt_half_flag(t,v)&FMT_QUARTER_RATE) : v->vjit==3)?RATE_11K:RATE_22K;
-}
+{ (void)t;(void)v;return RATE_FULL; }
+
 /* Evaluate at even full-rate indices and emit the interpolated preceding
  * midpoint plus current sample, a one-output-sample causal delay.
  * Per-voice last output uses an unused engine state slot; no new buffers. */

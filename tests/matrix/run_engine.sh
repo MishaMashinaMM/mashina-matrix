@@ -5,8 +5,6 @@ cd "$(dirname "$0")/../.."
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 python3 tools/gen_tables.py "$tmp/felucca_tables.h"
-python3 tools/gen_lyrics.py "$tmp/felucca_lyrics.h"
-python3 tools/gen_fm6_patches.py "$tmp/felucca_fm6.h"
 for kind in additive fm formant; do
     python3 tools/matrix_generate.py "$kind" "$tmp/$kind.MTX"
 done

@@ -1,65 +1,17 @@
 /* MIDI live randomization eligibility: deliberately conservative.
- * IDs are engine EDIT slots P_E0..P_E7 or shared sound-shaping parameters.
+ * IDs are MATRIX edit slots or shared sound-shaping parameters.
  * This list does not imply that an arbitrary stored 0..127 value is continuous.
  * All descriptors must still be checked for min=0, max=127 at runtime.
  */
-/* All playable melodic engines may vary; the four drum engines and retired
- * engines are excluded. Avoid waveform/mode/patch selectors and pitch controls. */
-static int random_melodic_engine(uint32_t e)
-{
-    return e != ENGI_DRUM && e != ENGI_DRUMLAB &&
-           e != ENGI_DRUMAC && e != ENGI_DRUMIND && !eng_gone(e);
-}
+/* MATRIX only: never vary bank selection, interval, detune, routing, or modes. */
+static int random_melodic_engine(uint32_t e) { return e == ENGI_MATRIX; }
 static int random_sound_param(const track_t *t, uint32_t id)
 {
-    uint32_t e = eng_idx(t->eng_req), mode = (uint32_t)t->p[P_E0];
-    if (!random_melodic_engine(e))
-        return 0;
-    if (id == P_DIST)
-        return 1;
-    if (id == P_FCUT || id == P_FRES)
-        return e != ENGI_FM6;
-    if (id == P_MORPH)
-        return e == ENGI_ANALOG || e == ENGI_PHASE || e == ENGI_LOFI;
-    if (id >= P_LN8 && id <= P_LN11) {
-        if (e == ENGI_ATMOS || e == ENGI_BRASS) return 1;
-        if (e == ENGI_INDUSTRIAL) return id == P_LN9 || id == P_LN10;
-        return 0;
-    }
-    if (id < P_E0 || id > P_E7)
-        return 0;
-    switch (e) {
-    case ENGI_ANALOG:
-        return id == P_E2 || id == P_E3 || id == P_E4 || id == P_E5 || id == P_E6;
-    case ENGI_PHASE:
-        return id == P_E2 || id == P_E6 || id == P_E7;
-    case ENGI_LOFI:
-        /* BYTE/FLOAT/STEP reinterpret these controls; protect waveforms,
-         * pitch modulation and STEP's envelope. */
-        if (t->p[P_E1] == 5u) return id == P_E3 || id == P_E5;
-        if (t->p[P_E1] == 6u) return id == P_E3;
-        return (id == P_E2 && t->p[P_E1] != 4u) ||
-               (id == P_E3 && mode != 4u) || id == P_E7;
-    case ENGI_VOICE:
-        return id == P_E4 || id == P_E5 || id == P_E6 ||
-               (!t->p[P_VLANG] && (id == P_E0 || id == P_E1));
-    case ENGI_WHEEL:
-        return id == P_E5 || id == P_E6;
-    case ENGI_NOISE:
-        return id == P_E1 || id == P_E3;
-    case ENGI_ANIMAL:
-        return id == P_E1 || id == P_E2;
-    case ENGI_FM6:
-        /* Operator feedback/modulation, not algorithm, patch slot or pitch. */
-        return id == P_E1 || id == P_E2 || id == P_E4;
-    case ENGI_ATMOS:
-        return id >= P_E1 && id <= P_E7;
-    case ENGI_BRASS:
-        return id >= P_E1 && id <= P_E7;
-    case ENGI_INDUSTRIAL:
-        return id >= P_E1 && id <= P_E7;
-    default:
-        return 0;
+    if (!random_melodic_engine(t->eng_req)) return 0;
+    switch (id) {
+    case P_E2: case P_E4: case P_E5: case P_E6: case P_E7:
+    case P_LN8: case P_LN9: case P_DIST: return 1;
+    default: return 0;
     }
 }
 static uint32_t random_sound_pool(const track_t *t, uint8_t *ids, uint32_t cap)
@@ -76,10 +28,7 @@ static uint32_t random_sound_pool(const track_t *t, uint8_t *ids, uint32_t cap)
         if (!random_sound_param(t, id)) continue;
         d = track_desc(t, id);
         if (!d || d->max <= d->min) continue;
-        /* FM6's signed operator controls are safe; other engines use the
-         * original conservative 0..127 eligibility rule. */
-        if (eng_idx(t->eng_req) != ENGI_FM6 &&
-            (d->min != 0 || d->max != 127)) continue;
+        if (d->min != 0 || d->max != 127) continue;
         if (n < cap) ids[n++] = (uint8_t)id;
     }
     return n;
@@ -90,7 +39,6 @@ static uint32_t random_sound_pool(const track_t *t, uint8_t *ids, uint32_t cap)
  * Only T1..T3 use the reserved command channels. */
 static int16_t random_baseline[3][P_COUNT] __attribute__((section(".pool")));
 static uint8_t random_baseline_engine[3];
-static uint8_t random_baseline_fm6_gen[3];
 static volatile uint8_t random_variation_active[3];
 static volatile uint8_t random_baseline_valid[3];
 /* High-only pads may repeat the same value on each new press. Suppress
@@ -122,20 +70,13 @@ static void random_capture_track(uint32_t k)
     for (j = 0; j < P_COUNT; j++)
         random_baseline[k][j] = trk[k].p[j];
     random_baseline_engine[k] = trk[k].eng_req;
-    random_baseline_fm6_gen[k] = fm6_pgen[k];
     RING_PUBLISH();
     random_baseline_valid[k] = 1u;
     /* Do not reset trigger state here: a first command can capture its baseline. */
 }
-/* Detect FM6 patch changes that do not load a new factory/user preset:
- * PATCH SLOT turns and editor patch imports update fm6_pgen. */
 static int random_same_sound(uint32_t k)
 {
-    const track_t *t = &trk[k];
-    return random_baseline_valid[k] && random_baseline_engine[k] == t->eng_req &&
-           (t->eng_req != ENGI_FM6 ||
-            (random_baseline_fm6_gen[k] == fm6_pgen[k] &&
-             random_baseline[k][P_E7] == t->p[P_E7]));
+    return random_baseline_valid[k] && random_baseline_engine[k] == trk[k].eng_req;
 }
 static void random_capture_all(void)
 {
@@ -156,7 +97,7 @@ static void random_command(uint32_t ch, uint32_t cc, uint32_t value)
     uint32_t k, cmd, n, i, take, strength;
     uint8_t pool[16];
     track_t *t;
-    if (ch < 12u || ch > 14u) return;
+    if (ch < 12u || ch > 14u || cc < 85u || cc > 87u) return;
     k = ch - 12u;
     cmd = cc - 85u;
     if (value < 64u) {
@@ -205,7 +146,7 @@ static void random_command(uint32_t ch, uint32_t cc, uint32_t value)
         d = track_desc(t, id);
         range = d->max - d->min;
         offset = (int32_t)(strength + random_next() % (cmd == 0u ? 41u : 51u));
-        /* Scale for FM6's narrow or bipolar operators (e.g. FB -7..7). */
+        /* Scale to the eligible descriptor range. */
         offset = (offset * range + 63) / 127;
         if (!offset) offset = 1;
         if (random_next() & 1u) offset = -offset;
@@ -220,7 +161,7 @@ static void random_command(uint32_t ch, uint32_t cc, uint32_t value)
 }
 
 /* Apply CC87 on the UI thread without sound_put(), which kills active voices.
- * Restore the sound snapshot in place while preserving mixer controls and active notes. */
+ * Restore only the variation controls without disturbing other edits or active notes. */
 static void random_reset_poll(void)
 {
     uint32_t k, id;
@@ -233,7 +174,7 @@ static void random_reset_poll(void)
             !random_melodic_engine(t->eng_req))
             continue;
         for (id = 0; id < P_COUNT; id++) {
-            if (id == P_LEVEL || id == P_PAN) continue;
+            if (!random_sound_param(t,id)) continue;
             if (t->p[id] != random_baseline[k][id]) {
                 t->p[id] = random_baseline[k][id];
                 (void)motion_capture(t, id, random_baseline[k][id]);

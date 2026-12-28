@@ -339,9 +339,7 @@ static uint32_t key_leds(uint32_t *br)                 /* (*br: a layer's keys t
  * rest: the root's keys lit, the scale's at the mid level, the others glowing; the keys held and playing as ever
  * (lit, INV dark). Each picture is built off-line and copied one byte per column, the
  * glow first: an LED going from lit to dim never has a dark frame */
-#if FELUCCA_NO_SEQUENCER && !MASHINA_FLAT_PROJECTS
 static uint8_t live_recall_on; /* REC long-press toggles performance recall */
-#endif
 static void ui_leds(void)
 {
     uint8_t nl[FM1_NCOL] = {0}, nd[FM1_NCOL] = {0}, own[FM1_NCOL] = {0}, og[FM1_NCOL] = {0}, nb[FM1_NCOL] = {0};
@@ -1408,10 +1406,6 @@ static void edit_param(uint32_t slot, int32_t steps)
         ms_ui_step = (uint8_t)clamp((int32_t)ms_ui_step + steps, 0, 15);
         return;
     }
-    if (fop_page(pg->graph)) {                           /* (0.6.10) FM6's operators: KNOB 1 OP, 2..4 its bytes (ui_fm6op.c) */
-        fop_knob(slot, steps);
-        return;
-    }
     if (pg->scope == SC_ENGINE && (trk_eng(TSEL) == ENGI_DRUMLAB || trk_eng(TSEL) == ENGI_DRUMAC || trk_eng(TSEL) == ENGI_DRUMIND) &&
         pg->id[slot] >= P_E0 && pg->id[slot] < P_E0 + 8u) {
         uint32_t field = pg->id[slot] - P_E0, ti = song.sel;
@@ -1469,10 +1463,6 @@ static void act_do(void)
     if (cur_page()->graph == GR_MOTION) {
         if (chain_busy()) { ui_message("STOP TO EDIT"); return; }
         confirm_open(CF_CLEAR_MOTION, song.sel);
-        return;
-    }
-    if (cur_page()->graph == GR_LYRIC) {                /* (0.8.5) WORDS: the lyric, typed (the NAME screen) */
-        name_open(NK_LYRIC, song.sel);
         return;
     }
 #if !FELUCCA_NO_SEQUENCER
@@ -2172,7 +2162,6 @@ static void ui_input_frame(void)
     uint32_t oct;
     uint32_t lay, combo = 0, lytap, lkeys, glo, kq = 0;
     int32_t s, sel = 0, ks[4] = {0, 0, 0, 0};
-    fm6_poll();                                         /* FM6: PTCH turned -> its patch */
     {   /* (JIANT 0.6.5) RESO's PITCH and FOLW live in PRE's and DAMP's slots: into RESO a ROOM's values become theirs
          * (DAMP past FOLW's T6: OFF; PRE past 14: 14), out of it the reverb's own defaults back */
         static uint8_t rt0 = 0xFFu;
@@ -2294,7 +2283,7 @@ static void ui_input_frame(void)
                     fm1_irq_off();
                     uint32_t supported=render_half_available(&trk[target]);
                     uint32_t rate=(uint32_t)clamp((int32_t)render_rate(&trk[target])+(delta>0?1:-1),
-                        RATE_FULL,MASHINA_FLAT_PROJECTS?RATE_11K:RATE_22K);
+                        RATE_FULL,RATE_22K);
                     int ok=render_half_set(target,rate);
                     fm1_irq_on();
                     monitor_mode_track=(uint8_t)target;
@@ -2839,7 +2828,7 @@ static void ui_input_frame(void)
                 !dice_kind(kind) && kind != CF_DEL_ROW && kind != CF_CLEAR_SONG && kind != CF_CLEAR_SLOT && !chain_busy())
                 undo_mark();                            /* (0.6.21) the music before a clear, INIT, RECALL, pattern */
             if (kind == CF_OVR_PROJ) {                  /* overwrite: the NAME screen writes it */
-                name_open(NK_PROJ_SAVE, MASHINA_FLAT_PROJECTS ? ui.confirm_trk : ui.confirm_trk & 3u);
+                name_open(NK_PROJ_SAVE, ui.confirm_trk & 3u);
             } else if (kind == CF_OVR_USER) {
                 name_open(NK_USER_SAVE, ui.confirm_trk);
             } else if (kind == CF_ERASE_USER) {
@@ -2851,7 +2840,6 @@ static void ui_input_frame(void)
             } else if (kind == CF_CLEAR_MOTION) {
                 track_t *t = &trk[ui.confirm_trk % NTRK];
                 if (!chain_busy()) { load_begin(t, LOAD_PAT); motion_clear(t); load_end(t); ui_message("AUTOMATION CLEARED"); }
-#if !MASHINA_FLAT_PROJECTS
             } else if (kind == CF_DEL_ROW) {
                 uint32_t r = ui.confirm_trk;
                 if (!chain_busy() && r < chain_config.count) {
@@ -2865,10 +2853,8 @@ static void ui_input_frame(void)
                     if (ui.song_row > chain_config.count) ui.song_row = chain_config.count;
                     ui_message("ROW DELETED");
                 }
-#endif
             } else if (kind == CF_CLEAR_SLOT) {
-                if (!chain_busy()) (void)project_clear_slot(MASHINA_FLAT_PROJECTS ? ui.confirm_trk : ui.confirm_trk & 3u);
-#if !MASHINA_FLAT_PROJECTS
+                if (!chain_busy()) (void)project_clear_slot(ui.confirm_trk & 3u);
             } else if (kind == CF_CLEAR_SONG) {
                 if (!chain_busy()) {
                     chain_defaults(&chain_config);
@@ -2877,7 +2863,6 @@ static void ui_input_frame(void)
                     ui.song_row = 0;
                     ui_message("SONG CLEARED");
                 }
-#endif
             } else if (kind == CF_LIVE_COMMIT) {        /* (0.9.11) LIVE: the modifiers written (UNDO: marked above) */
                 live_commit(ui.confirm_trk);
             } else if (kind == CF_MUT_BACK) {           /* (0.9.3) MUTATE OFF: the track as the anchor (UNDO: marked above) */

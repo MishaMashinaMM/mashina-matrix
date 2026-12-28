@@ -56,26 +56,13 @@ static int project_save_as(uint32_t slot, const char *name);
 static int project_name(uint32_t slot, char *b);
 static int project_rename(uint32_t slot, const char *name);
 static void project_cur_name(char *b);
-#if MASHINA_FLAT_PROJECTS
-static int fpl_preset_modified(const track_t *t);
-static int fpl_snapshot_name(const track_t *t,char *out);
-#endif
-#if FELUCCA_LIB32
-static void library_track_name(const track_t *t, char *out);
-static void library_track_name_set(const track_t *t, const char *name);
-/* Display-only RAM metadata: 1=uploaded, 0=factory fallback, 2=unavailable. */
-static uint32_t library_metadata(uint32_t slot, char *name, uint32_t *engine);
-#endif
-#if defined(FELUCCA_PROJECT_REFS) && FELUCCA_PROJECT_REFS
-static void mpr_capture_source(const track_t *t); /* defined after project.c captures */
-#endif
 static uint32_t user_of(const track_t *t)    /* user preset slot its sound came from, UP_SLOTS = none */
 {
     return t->user && up_used(t->user - 1u) ? t->user - 1u : UP_SLOTS;
 }
 static uint32_t up_gen;                      /* bumped on every user bank change (redraws) */
 #include "favorites.c"
-/* SAVE > PRESETS: fixed 64-slot directory.
+/* SAVE > PRESETS: fixed 32-user + four factory sound directory.
  * K4 only selects a bank; the retired Jiant engine-tag LIST filter is gone.
  * Browsing is independent of the active sound, so an unreadable LIBRARY
  * bank cannot prevent reaching the rest of the 32 LIBRARY positions.
@@ -84,7 +71,7 @@ enum { BROWSE_ALL, BROWSE_USER, BROWSE_LIBRARY, BROWSE_BANKS };
 static const char *const N_BROWSE_BANK[BROWSE_BANKS] = {"ALL", "USER", "LIB"};
 static uint8_t browse_bank;
 static uint8_t browse_cursor_valid;
-static uint8_t browse_cursor; /* absolute position 0..63, never a sound record */
+static uint8_t browse_cursor; /* absolute directory position, never a sound record */
 
 /* MENU's two-valued settings (ui_menu.c MENU_FLAGS), a bit each in a byte no engine uses:
  * saved with the settings; 0 in older ones = every setting's default (append-only: a new setting takes a new bit,
@@ -531,7 +518,7 @@ static uint32_t large_kind(void)
         return LK_TALL;
     g = cur_page()->graph;
     return g == GR_BROWSE || g == GR_SLOTS || g == GR_USER || g == GR_SONG || g == GR_ROLL ||
-           g == GR_CHANCE || g == GR_COMP || g == GR_EVENTS || g == GR_LYRIC || g == GR_LIVE ? LK_LABEL : LK_TALL;
+           g == GR_CHANCE || g == GR_COMP || g == GR_EVENTS || g == GR_LIVE ? LK_LABEL : LK_TALL;
 }
 /* the geometry of the page shown: the cards' height, the panel's top and height. (0.8.5) A lens page (lz_on): the
  * mock-up's (LZ_*), under its level tabs; a layer's map over it: the usual layout */
@@ -1335,20 +1322,8 @@ static void select_engine(uint32_t e)
     ui.force = 1;
 }
 
-/* Experimental 32/32 browse layout, on presets-library only:
- * PC 0..31 address physical USER slots, even if empty. PC 32..63 select
- * 32 curated built-in entries. Factory entries are chosen round-robin
- * across shown engines so every engine contributes before extras.
- * This does not yet implement an uploaded/replaceable bank. */
-#include "preset_geometry.h"
+/* Four compiled MATRIX voices follow the 32 volatile MXS1 slots. */
 #define LIB_FACTORY_SLOTS NELEM(MATRIX_PRESETS)
-#if FELUCCA_LIB32
-static int library_sound_load(uint32_t slot); /* implemented after USER storage in felucca.c */
-#if FELUCCA_FLASH_DIAG
-static uint8_t library_diag_preview_legacy; /* diagnostic-only preview marker, never persisted */
-#endif
-static int library_slot_ready(uint32_t slot); /* 0 playable/factory; 1 corrupt/unreadable */
-#endif
 static uint32_t library_factory_at(uint32_t n,uint32_t *k)
 {
     *k=n<NELEM(MATRIX_PRESETS)?n:0;
@@ -1363,140 +1338,11 @@ static uint32_t library_factory_rank(uint32_t engine, uint32_t preset)
     }
     return LIB_FACTORY_SLOTS;  /* no physical library slot holds this sound */
 }
-/* One stable LIBRARY slot is a sound identity even before any WebMIDI
- * replacement is uploaded. Remember that identity when its built-in factory
- * fallback is loaded, so reference-based projects can address it later.
- * This routine changes only TSEL, just like normal preset browsing. */
-#if FELUCCA_LIB32
-static int library_slot_apply(uint32_t slot)
-{
-    uint32_t e, k;
-    int status;
-    if (slot >= LIB_FACTORY_SLOTS) return 1;
-    status = library_sound_load(slot);
-    if (status == 0) return 0;
-    if (status != 1) return 1; /* corrupt or unreadable: do not substitute */
-    e = library_factory_at(slot, &k);
-    if (e >= NENGINES) return 1;
-    if (e != TSEL->eng_req) set_engine(e);
-    apply_preset(k);
-    /* The blank LIB32 bank falls back to a compiled factory preset. Its
-     * slot identity alone is insufficient for GLO's VOICE name column:
-     * library_track_name() reads this track-local name cache. */
-    library_track_name_set(TSEL, ENGINES[e]->presets[k].name);
-    TSEL->user = (uint8_t)(UP_SLOTS + slot + 1u);
-#if FELUCCA_FLASH_DIAG
-    if (library_diag_preview_legacy)
-        ui_message("FACTORY PREVIEW");
-#endif
-#if defined(FELUCCA_PROJECT_REFS) && FELUCCA_PROJECT_REFS
-    mpr_capture_source(TSEL);
-#endif
-    return 0;
-}
-#if defined(FELUCCA_PROJECT_REFS) && FELUCCA_PROJECT_REFS
-/* On a fresh start, the first four audible tracks must have actual
- * referenceable sources, not merely legacy TRK_DEF sounds with user=0.
- * LIBRARY positions 033..036 have built-in factory fallbacks, and any later
- * user override of those slots automatically becomes the startup sound.
- * Leave tracks 5/6 and all underlying USER/LIBRARY records untouched. */
-static void power_on_reference_presets(void)
-{
-    uint32_t selected = song.sel;
-#if defined(MASHINA_CLEAN_PREVIEW) && MASHINA_CLEAN_PREVIEW
-    /* Slot 033 is THALES in the compiled 96-preset synth catalog.
-     * Unassigned tracks have valid internal engine defaults but no source
-     * reference and are muted, exactly like an empty MPR track. */
-    for(uint32_t track=0;track<NTRK;track++){
-        trk[track].user=0;
-        trk[track].p[P_MUTE]=1;
-    }
-    song.sel=0;
-    if(library_slot_apply(0u))ui_message("STARTUP PRESET ERROR");
-    else{
-        trk[0].p[P_MUTE]=0;
-        mpr_capture_source(&trk[0]);
-    }
-    song.sel=(uint8_t)selected;
-#else
-    for (uint32_t track = 0; track < 4u && track < NTRK; track++) {
-        song.sel = (uint8_t)track;
-        /* Never invent a reference if flash is damaged or unreadable.
-         * library_slot_apply() sets source identity only on success. */
-        if (library_slot_apply(track))
-            ui_message("STARTUP PRESET ERROR");
-    }
-    /* DRUM-X has one shared kit, not a separate kit for each track.
-     * Loading later tracks may update shared sound state that belongs to
-     * the previously loaded DRUM track. Capture source fingerprints only
-     * after the ENTIRE startup sound batch has finished. */
-    for (uint32_t track = 0; track < 4u && track < NTRK; track++)
-        if (trk[track].user >= 1u && trk[track].user <= UP_SLOTS + LIB_FACTORY_SLOTS)
-            mpr_capture_source(&trk[track]);
-    song.sel = (uint8_t)selected;
-#endif
-}
-#endif
-
-/* Resolve a saved 0..63 preset reference into any track without moving the
- * selected track. Refuse missing USER slots; LIB slots have factory fallback.
- * This is an experimental primitive, NOT connected to project SAVE yet. */
-static int project_reference_load(uint32_t track, uint32_t ref)
-{
-    uint32_t selected = song.sel;
-    int rc;
-    if (track >= NTRK || ref >= UP_SLOTS + LIB_FACTORY_SLOTS)
-        return 1;
-    if (ref < UP_SLOTS && !up_used(ref))
-        return 1;
-    song.sel = (uint8_t)track;
-    rc = ref < UP_SLOTS ? up_load(ref) : library_slot_apply(ref - UP_SLOTS);
-    song.sel = (uint8_t)selected;
-    return rc;
-}
-/* Preflight every section reference BEFORE touching any track. A missing
- * USER preset or damaged LIBRARY record must refuse the entire recall;
- * otherwise a six-track section could be only half restored. Unassigned 255
- * is allowed (an inactive/unused track). The caller must separately restore
- * project-owned settings once the new serializer is connected. */
-static int project_references_load_all(const uint8_t refs[NTRK])
-{
-    uint32_t k;
-    if (!refs) return 1;
-    for (k = 0; k < NTRK; k++) {
-        uint32_t ref = refs[k];
-        if (ref == 255u) continue;
-        if (ref >= UP_SLOTS + LIB_FACTORY_SLOTS) return 1;
-        if (ref < UP_SLOTS) {
-            if (!up_used(ref)) return 1;
-        } else if (library_slot_ready(ref - UP_SLOTS)) {
-            return 1;
-        }
-    }
-    for (k = 0; k < NTRK; k++)
-        if (refs[k] != 255u && project_reference_load(k, refs[k]))
-            return 1;
-#if defined(FELUCCA_PROJECT_REFS) && FELUCCA_PROJECT_REFS
-    /* A shared DRUM-X kit can change while the subsequent references load.
-     * Rebase only after the COMPLETE successful recall, never at SAVE time:
-     * real edits made after this point must still block a reference-only SAVE. */
-    for (k = 0; k < NTRK; k++)
-        if (refs[k] != 255u)
-            mpr_capture_source(&trk[k]);
-#endif
-    return 0;
-}
-#endif
-
 static uint32_t preset_all_pos(uint32_t *total)
 {
     uint32_t u = user_of(TSEL);
     *total = UP_SLOTS + LIB_FACTORY_SLOTS;
     if (u < UP_SLOTS) return u;
-#if FELUCCA_LIB32
-    if (TSEL->user > UP_SLOTS && TSEL->user <= UP_SLOTS + LIB_FACTORY_SLOTS)
-        return TSEL->user - 1u; /* loaded library record, not a USER record */
-#endif
     return UP_SLOTS + library_factory_rank(TSEL->eng_req, TSEL->preset);
 }
 /* Full, fixed slot map (unlike up_count/up_nth, never collapses empty slots).
@@ -1510,7 +1356,7 @@ static uint32_t preset_all_at(uint32_t n, uint32_t *k)
     return library_factory_at(n - UP_SLOTS, k);
 }
 
-/* K4 selects ALL 001..064, USER 001..032 or LIBRARY 033..064.
+/* K4 selects ALL 001..036, USER 001..032 or LIBRARY 033..036.
  * Keep the printed number absolute, independent of this display subset. */
 static uint32_t browse_start(void) { return browse_bank == BROWSE_LIBRARY ? UP_SLOTS : 0u; }
 static uint32_t browse_length(void)
@@ -1558,13 +1404,6 @@ static void preset_go(uint32_t n)                    /* load absolute 0-based sl
         if (!up_used(n)) return; /* empty USER address */
         if(up_load(n)) return;
     } else if (n < UP_SLOTS + LIB_FACTORY_SLOTS) {
-#if FELUCCA_LIB32
-        if (library_slot_apply(n - UP_SLOTS)) {
-            ui_message("LIBRARY UNAVAILABLE");
-            ui.force = 1;
-            return; /* keep browsing at this slot without changing the sound */
-        }
-#else
         uint32_t k, e = library_factory_at(n - UP_SLOTS, &k);
         if (e >= NENGINES) {
             ui_message("LIBRARY UNAVAILABLE");
@@ -1573,7 +1412,6 @@ static void preset_go(uint32_t n)                    /* load absolute 0-based sl
         }
         if (e != TSEL->eng_req) select_engine(e);
         apply_preset(k);
-#endif
     } else {
         return;
     }
@@ -1761,7 +1599,6 @@ static uint32_t act_cols(void)                   /* the columns that are actions
     if (pg->graph == GR_MOTION || pg->graph == GR_PUNCH) return 8u;   /* (0.6.99) PUNCH: KNOB 4 CLEAR */
     if (pg->graph == GR_EVENTS) return 16u;     /* AUTO LIST: no knob is an action; OCT+ adds / toggles (ev_oct) */
     if (pg->graph == GR_TOOLS) return 15u;
-    if (pg->graph == GR_LYRIC) return 8u;       /* (0.8.5) WORDS: OCT+ TYPE (the lyric, ui_name.c) */
     if (pg->graph == GR_SONG)
         return 1u;                               /* (0.8.5) ADD a row (PLAY: the song) */
     if (pg->graph == GR_USER)
@@ -1784,7 +1621,6 @@ static uint32_t act_col(void)
 {
     if (!ui.home && cur_page()->graph == GR_SONG) return 1u;
     if (!ui.home && cur_page()->graph == GR_EVENTS) return 5u;
-    if (!ui.home && cur_page()->graph == GR_LYRIC) return 4u;
     return ui.act;
 }
 
@@ -1794,7 +1630,6 @@ static const char *act_name(uint32_t c)          /* column c's action (the foote
     uint32_t id = cur_page()->id[c & 3u];
     if (cur_page()->graph == GR_MOTION || cur_page()->graph == GR_PUNCH) return "CLEAR";
     if (cur_page()->graph == GR_EVENTS) return ev_act_name();
-    if (cur_page()->graph == GR_LYRIC) return "TYPE";
     if (cur_page()->graph == GR_TOOLS) {
 #if FELUCCA_NO_SEQUENCER
         if (c == 5u) return "RUN";
@@ -1820,7 +1655,6 @@ static int act_ready(void)
         return 0;
     if (cur_page()->graph == GR_MOTION) return !chain_busy() && motion_count(TSEL);
     if (cur_page()->graph == GR_EVENTS) return ev_act_ready();
-    if (cur_page()->graph == GR_LYRIC) return 1;
     if (cur_page()->graph == GR_TOOLS) {
 #if FELUCCA_NO_SEQUENCER
         /* SLOT is independent of the song chain. A saved project can be

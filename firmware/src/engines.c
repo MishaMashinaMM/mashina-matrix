@@ -7,12 +7,10 @@
 #if MASHINA_MATRIX_DEV
 #include "eng_matrix.c"
 #endif
-#include "eng_formant.c"
 #include "eng_drum.c"           /* DRUM: the 8-lane DRUM-X kit (drumx_voice.c) */
 #include "eng_drumlab.c"        /* Stage 20A: independent electronic percussion */
 #include "eng_drumac.c"         /* DRUM-AC: independent synthesized acoustic kit */
 #include "eng_drumind.c"        /* DRUM-IND: non-tonal noise-driven factory kit */
-#include "eng_fm6.c"            /* FM6: 6-operator FM, msfa ported (fm6_core.c, Apache-2.0) */
 
 /* Only MATRIX can appear in the registry. Reserved entries have no
  * sound, callbacks or presets; the old numeric IDs are temporary guards

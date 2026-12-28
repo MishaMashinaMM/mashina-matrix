@@ -318,7 +318,6 @@ static volatile uint8_t gov_cap = VOICE_BASELINE, gov_lite;
 static volatile uint8_t gov_cap = 16u, gov_lite;
 #endif
 #define LOAD_EFF() (sys_load ? sys_load : gov_lite)
-#define LITE_FM6_POLY 2u
 #define ECO_POLY 4u
 #define ECO_VOICES 6u            /* (0.6.70) LOAD ECO: the voices all parts share (NVOICE else) */
 static int mc_two(void); /* fx.c: actual dual-core availability */
@@ -326,19 +325,10 @@ static uint32_t trk_nvoice(const track_t *t)
 {
     uint32_t c = ENG_MATRIX.poly;
 #if MASHINA_WEIGHTED_POLY && FELUCCA_NO_SEQUENCER
-    /* Preserve the existing UNISON spread and level. FM6 POLY can use the
-     * track's full generic slots, with engine state from its shared pool. */
-    if (t->p[P_VOICE] == V_POLY &&
-        (t->engine == ENGI_FM6 ||
-         ((t->engine == ENGI_BRASS || t->engine == ENGI_VOICE) &&
-          mc_two() && !LOAD_EFF())))
-        c = NVOICE; /* heavy melodic engines: measured budget, not four slots */
     if (!ENG_MATRIX.oneshot && t->p[P_VOICE] == V_UNISON &&
         (!c || c > VOICE_LEGACY_SLOTS))
         c = VOICE_LEGACY_SLOTS;
 #endif
-    if (LOAD_EFF() && t->engine == ENGI_FM6 && c > LITE_FM6_POLY)
-        c = LITE_FM6_POLY;
     if (sys_load == LOAD_ECO && !ENG_MATRIX.oneshot && (!c || c > ECO_POLY))
         c = ECO_POLY;
     return c && c < NVOICE ? c : NVOICE;
@@ -394,86 +384,11 @@ static __attribute__((noinline)) uint32_t voice_weight(const track_t *t)
 {
     (void)t;return 8u; /* Conservative provisional FULL-only MATRIX weight. */
 }
-/* Completed render is evidence. Only the four engines with unconditional
- * CTL half-rate paths can reserve their rate discount before rendering.
- * FM6's operator discount is independent and requires completed work.
- * Crossfades and pitch-dependent fallbacks retain the original cost. */
-#if MASHINA_RENDER_EXPERIMENT
-static inline int voice_half_discount(const track_t *t)
-{
-    return render_half(t) && !t->xf_on && t->eng_req==t->engine;
-}
-static inline uint32_t voice_discount_weight(uint32_t base)
-{
-    return base>3u?base-1u:base;
-}
-static inline uint32_t voice_half_weight(const track_t *t,uint32_t base)
-{
-    /* LOFI and NOISE already have the lowest FULL weight. Give their
-     * actual half-rate work one additional unit of headroom. */
-    if(t->engine==ENGI_LOFI || t->engine==ENGI_NOISE)return 2u;
-    return voice_discount_weight(base);
-}
-static inline int voice_half_guaranteed(const track_t *t)
-{
-    return t->engine==ENGI_PHASE || t->engine==ENGI_FM6 ||
-           t->engine==ENGI_LOFI || t->engine==ENGI_NOISE;
-}
-static inline int voice_budget_half(const track_t *t,const voice_t *v)
-{
-    /* vjit=2 is a pending reservation, not proof of actual rendering.
-     * Dispatchers replace it with 1 on completion or 0 on fallback. */
-    return render_half_actual(t,v) || (voice_half_guaranteed(t) && v->vjit==2);
-}
-static inline uint32_t voice_fm6_half_weight(const track_t *t,const voice_t *v,uint32_t base)
-{
-    uint32_t w=voice_half_weight(t,base);
-    uint32_t ti=(uint32_t)(t-trk);
-    /* Share the existing per-slot VOICE flags byte, never concurrently:
-     * FM6 stores active operators+1, 0 = no valid completed count.
-     * Don't trust a count across a patch/algorithm change. */
-    if((v->vjit==1 || v->vjit==3) && ti<NPART && fm6_eff[ti].ok &&
-       fm6_eff[ti].gen==fm6_pgen[ti] && fm6_eff[ti].e[0]==t->p[P_E0]){
-        uint32_t ops=*fmt_half_flag(t,v);
-        if(ops && ops<=4u && w>3u)--w;
-    }
-    return w;
-}
-#endif
-#if MASHINA_RENDER_EXPERIMENT
-static inline int voice_budget_quarter(const track_t *t,const voice_t *v)
-{
-    return render_actual_rate(t,v)==RATE_11K ||
-           (voice_half_guaranteed(t) && v->vjit==2 && render_rate(t)==RATE_11K);
-}
-static inline uint32_t voice_rate_weight(const track_t *t,const voice_t *v,uint32_t base)
-{
-    uint32_t w=t->engine==ENGI_FM6?voice_fm6_half_weight(t,v,base):voice_half_weight(t,base);
-    return voice_budget_quarter(t,v) && w>2u?w-1u:w;
-}
-#endif
-static uint32_t voice_admission_weight(const track_t *t)
-{
-    uint32_t w=voice_weight(t);
-#if MASHINA_RENDER_EXPERIMENT
-    if(voice_half_discount(t) && voice_half_guaranteed(t)){
-        w=voice_half_weight(t,w);
-        if(render_rate(t)==RATE_11K && w>2u)--w;
-    }
-#endif
-    return w;
-}
+/* All MATRIX voices reserve their FULL-rate weight. The governor tracks measured
+ * audio cost, including retiring voices, without discounts from retired engines. */
+static uint32_t voice_admission_weight(const track_t *t) { return voice_weight(t); }
 static uint32_t voice_actual_weight(const track_t *t,const voice_t *v)
-{
-    uint32_t w=voice_weight(t);
-#if MASHINA_RENDER_EXPERIMENT
-    if(voice_half_discount(t) && voice_budget_half(t,v))
-        w=voice_rate_weight(t,v,w);
-#else
-    (void)v;
-#endif
-    return w;
-}
+{ (void)v;return voice_weight(t); }
 typedef struct {uint32_t live,work,count;} voice_work_t;
 static voice_work_t voice_work(const voice_t *exclude)
 {
@@ -481,34 +396,15 @@ static voice_work_t voice_work(const voice_t *exclude)
     for(uint32_t p=0;p<NPART;p++){
         const track_t *t=&trk[p];
         uint32_t live=0,work=0;
-#if MASHINA_RENDER_EXPERIMENT
-        uint32_t saving_live=0,saving_work=0;
-        int discount=voice_half_discount(t);
-        uint32_t base=0;
-#endif
         for(uint32_t i=0;i<NVOICE;i++){
             const voice_t *v=&t->v[i];
             if(!v->active||v==exclude)continue;
             ++work;
             if(v->stage!=4u)++live;
-#if MASHINA_RENDER_EXPERIMENT
-            if(discount && voice_budget_half(t,v)){
-                if(!base)base=voice_weight(t);
-                uint32_t saving=base-voice_rate_weight(t,v,base);
-                saving_work+=saving;if(v->stage!=4u)saving_live+=saving;
-            }
-#endif
         }
         if(work){
-            uint32_t w=
-#if MASHINA_RENDER_EXPERIMENT
-                base?base:
-#endif
-                voice_weight(t);
+            uint32_t w=voice_weight(t);
             r.work+=work*w;r.live+=live*w;r.count+=live;
-#if MASHINA_RENDER_EXPERIMENT
-            r.work-=saving_work;r.live-=saving_live;
-#endif
         }
     }
     return r;
@@ -806,19 +702,6 @@ static voice_t *voice_alloc(track_t *t, uint32_t note)
     return voice_reuse(t, &t->v[best == np ? 0 : best]);
 }
 
-/* (VOICE) a glide sets out from where the voice sounds: the S-curve (eng_formant.c glide_sung) folded into pitch_cur (a
- * new note mid-glide: no jump) */
-static void glide_from(voice_t *v)
-{
-    v->pitch_cur = (glide_sung(v) + 128) >> 8;
-    v->gfrom = (int16_t)v->pitch_cur;
-}
-static __attribute__((noinline)) void glide_from_trk(const track_t *t, voice_t *v)   /* (a legato note, a chord glide) */
-{
-    if (&ENG_MATRIX == &ENG_FORMANT)
-        glide_from(v);
-}
-
 /* glide: RATE = a fixed speed, TIME = the same time for any interval. (0.9.8) glide 2: VOICE singing words, a legato
  * note with GLIDE 0: a singer's ~60 ms */
 static void glide_set(track_t *t, voice_t *v, int glide)
@@ -857,8 +740,6 @@ static void voice_start(track_t *t, voice_t *v, uint32_t note, uint32_t vel, int
     v->active = 1;
     v->stage = 1;
     v->age = ++vage;
-    if (e == &ENG_FORMANT)
-        glide_from(v);
     v->fin_d = 0;
     v->gacc = 0;
     v->pitch16 = ((int32_t)note + trk_trans(t)) * 16 + t->pfx_rpit;   /* (pfx.c RANDOM: 0 but while it is held) */
@@ -872,22 +753,6 @@ static void voice_start(track_t *t, voice_t *v, uint32_t note, uint32_t vel, int
         v->env_out = 0;
     }                                                   /* sounding: the attack starts from the current level */
     e->note_on(t, v);
-#if MASHINA_RENDER_EXPERIMENT
-    if(t->engine==ENGI_VOICE){
-        if(!sounding){*fmt_half_flag(t,v)=0;*fmt_half_history(t,v)=0;}
-        else render_half_clear_actual(t,v);
-    }else if(render_half(t)){
-        render_half_clear_actual(t,v);
-#if MASHINA_WEIGHTED_POLY
-        if(voice_half_discount(t) && voice_half_guaranteed(t))v->vjit=2;
-#endif
-        if(t->engine==ENGI_FM6)*fmt_half_flag(t,v)=0;
-        if(!sounding){
-            if(t->engine==ENGI_LOFI || t->engine==ENGI_NOISE)*fmt_half_history(t,v)=0;
-            else if(t->engine==ENGI_FM6)v->s[7]=0;
-        }
-    } /* fresh note must prove actual rate */
-#endif
     if (sounding && !e->sampled) {                     /* retrigger / steal: keep phases and filter */
         v->ph[0] = ph0;                                 /* states (resetting them clicks) */
         v->ph[1] = ph1;
@@ -935,17 +800,12 @@ static void mono_play(track_t *t, uint32_t note, uint32_t vel, int retrig, int g
             }
         } else {                                            /* legato: new pitch, same envelope */
             v->note = (uint8_t)note;
-#if MASHINA_RENDER_EXPERIMENT
-            if(render_half(t))render_half_clear_actual(t,v);
-#endif
-            glide_from_trk(t, v);
             v->pitch16 = ((int32_t)note + trk_trans(t)) * 16 + t->pfx_rpit;
             v->mvel = t->m_vel;
             v->mrnd = t->m_rnd;
             if (vel > v->vel && nv == 1u)
                 v->vel = (uint8_t)vel;
-            /* (0.9.8) VOICE singing words: a legato note glides a little even with GLIDE 0 (a singer's ~60 ms) */
-            glide_set(t, v, glide ? glide : &ENG_MATRIX == &ENG_FORMANT && t->p[P_VLANG] ? 2 : 0);
+            glide_set(t, v, glide);
         }
     }
     t->mono_note = (uint8_t)note;
@@ -1546,20 +1406,6 @@ static int render_half_set(uint32_t k,int enabled)
     if(render_half_request[k]==enabled)return 1;
     if(t->xf_on || t->eng_req!=t->engine)return 0;
     for(uint32_t i=0;i<NVOICE;i++)if(t->v[i].active)return 0;
-    if(t->engine==ENGI_VOICE){
-        memset(fmt_half_flags[k],0,sizeof fmt_half_flags[k]);
-        memset(fmt_half_last[k],0,sizeof fmt_half_last[k]);
-    }else if(t->engine==ENGI_LOFI || t->engine==ENGI_NOISE){
-        memset(fmt_half_last[k],0,sizeof fmt_half_last[k]);
-        for(uint32_t i=0;i<NVOICE;i++)t->v[i].vjit=0;
-    }else if(render_half_supported(t->engine))
-        for(uint32_t i=0;i<NVOICE;i++){t->v[i].s[7]=0;t->v[i].vjit=0;}
-    if(t->engine==ENGI_FM6){
-        /* This rate has a different peak spectrum. Relearn the patch's
-         * attenuation from silence, rather than reusing the old rate's trim. */
-        fm6_trim[k]=0;
-        memset(fmt_half_flags[k],0,sizeof fmt_half_flags[k]);
-    }
     render_half_request[k]=(uint8_t)enabled;
     return 1;
 }
@@ -1683,9 +1529,6 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
             v->pitch_cur += d > 0 ? (d < st ? d : st) : (-d < st ? d : -st);
         }
         if (!env && !m.amp0 && v->stage == 2 && !e->sampled) {
-#if MASHINA_RENDER_EXPERIMENT
-            if(render_half(t))render_half_clear_actual(t,v);
-#endif
             continue;
         }                                   /* held at a silent sustain (SUS 0): nothing to render */
         pitch = v->pitch_cur + t->pfx_pit + tune + bend16 + lfo_pitch + ((m.envq15 * p[P_ED_PIT] * 3) >> 15);

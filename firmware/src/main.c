@@ -140,29 +140,17 @@ static void fm1_fault(const fm1_crash_t *c)
 static void felucca_init(void)
 {
     uint32_t i;
-#if !MASHINA_FLAT_PROJECTS
     if (song_idx.magic == SONG_MAGIC && song_cur < NSONG && chain_valid(&song_idx.rows[song_cur]))
         chain_config = song_idx.rows[song_cur];       /* (JIANT 0.6.81) the song's rows as persist_boot read them (it
                                                        * runs first): reset here, the main loop then saved the empty
                                                        * rows over them, the ARRANGE lost at every power-on */
     else
-#endif
         chain_defaults(&chain_config);
     for (i = 0; i < G_COUNT; i++)
         song.g[i] = GP[i].def;
     load_depth++;                             /* (the power-on loads: one outer load) */
     power_on_parts();                         /* legacy defaults for normal firmware */
     load_depth--;
-#if FELUCCA_LIB32
-    /* Scan metadata once at boot, while audio is still stopped. An uploaded
-     * LIBRARY sound must show its real name/engine after a cold boot. */
-    library_metadata_boot();
-#endif
-#if FELUCCA_LIB32 && FELUCCA_PROJECT_REFS
-    /* After outer initialization: each LIBRARY sound must run its own
-     * load_end()/motion_rebase before MPR1 records its source fingerprint. */
-    power_on_reference_presets();             /* T1..T4 = LIBRARY 033..036 */
-#endif
     song.sel = 0;
     song.master_q12 = 2048;                   /* (the pot's level replaces it before the audio starts: master_boot) */
     /* MATRIX boots on EDIT > BANKS.
@@ -288,9 +276,6 @@ static void fm1_main(void)
     usb_serial_apply();                                 /* (#67: the saved USB SERIAL before usb_start) */
     lcd_init();
     draw_splash();                                      /* ui_draw.c (1.1.5) */
-#if FELUCCA_LIB96 && FELUCCA_PUBLIC_LAYOUT
-    if(!flash_ok)draw_text_line(0,212,240,&AF_M,"STORAGE ERROR",UI_CRASH_INK,UI_CRASH_BG,1);
-#endif
 
     said = cpu_boot();
     cpu_clock();

@@ -22,9 +22,11 @@ Every file in this tree that carries an `SPDX-License-Identifier: GPL-3.0-only` 
 - JIANT FM's interface art: `assets/ui-art/`, `assets/ui-shapes/` and the concept image `docs/jiant-fm-ui-concept.jpg`
   (by JIANT's author, under GPL-3.0-only like the rest of JIANT)
 
-One source file is a port and keeps the licence of its original: `firmware/src/fm6_core.c`
-(msfa, Apache-2.0). The firmware built with it is GPL-3.0-only as a whole. (The PHYS engine, ported
-from DaisySP and Rings, MIT, was removed in FELUCCA TONIC.)
+The imported FM6 synthesis port (msfa, Apache-2.0) and the legacy speech
+dictionary/generator have been retired from MATRIX. Their original notices
+remain below and in LICENSES; historical paths refer to the source
+foundation in Git history. MATRIX retains the original licensing notices of
+all inherited work.
 
 You may use, study, change and share Felucca under the GPL. If you distribute Felucca, or
 firmware derived from it, you must also give your recipients its complete corresponding

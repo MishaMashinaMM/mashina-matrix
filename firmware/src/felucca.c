@@ -212,9 +212,6 @@
 #include "storage.c"
 #endif
 #include "upreset.c"             /* MATRIX MXS1 sound directory (RAM only) */
-#if FELUCCA_LIB32
-#include "preset_library_runtime.c" /* 32 additional, uploadable sound records; opt-in only */
-#endif
 #if defined(MASHINA_BLE_EXPERIMENT) && MASHINA_BLE_EXPERIMENT
 #include "mashina_ble.h"
 #endif

@@ -7,8 +7,6 @@ cd "$(dirname "$0")/../.."
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 python3 tools/gen_tables.py "$tmp/felucca_tables.h"
-python3 tools/gen_lyrics.py "$tmp/felucca_lyrics.h"
-python3 tools/gen_fm6_patches.py "$tmp/felucca_fm6.h"
 python3 tools/gen_ui_palettes.py "$tmp/ui_palettes.h"
 python3 - "$tmp" <<'PY'
 from pathlib import Path
