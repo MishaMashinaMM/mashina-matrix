@@ -92,15 +92,11 @@ static uint32_t scale_mask(const track_t *t);           /* seq.c */
 /* the pitch step of pattern step i: semitones (QNT SCL: the nearest of the song's scale, the first melodic track's) */
 static int32_t sl_pitch(uint32_t i)
 {
-    uint32_t len = (uint32_t)clamp(song.g[G_SLPLEN], 1, 16), k, mask = 0xFFFu;
+    uint32_t len = (uint32_t)clamp(song.g[G_SLPLEN], 1, 16);
     int32_t s = clamp(song.g[G_SLP0 + i % len], -24, 24), d;
     if (!song.g[G_SLPQ] || !s)
         return s;
-    for (k = 0; k < NTRK; k++)
-        if (ENGINES[eng_idx(trk[k].eng_req)] != &ENG_DRUM) {
-            mask = scale_mask(&trk[k]) & 0xFFFu;
-            break;
-        }
+    uint32_t mask = scale_mask(&trk[0]) & 0xFFFu;
     for (d = 0; d < 12 && mask; d++) {             /* (a tie: the lower) */
         if ((mask >> (uint32_t)((s - d + 120) % 12)) & 1u) return clamp(s - d, -24, 24);
         if ((mask >> (uint32_t)((s + d + 120) % 12)) & 1u) return clamp(s + d, -24, 24);

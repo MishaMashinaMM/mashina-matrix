@@ -2948,7 +2948,7 @@ static void draw_mixer_table(void)
             else fmt_int(b, fine);
             cv_text_in(tx[0], ry + CAP_IN(M, 20), 0, &AF_M, a, selected ? T_INK : i >= trk_live ? T_DIM : T_VALUE, row_bg);
             cv_text_in(tx[1], ry + CAP_IN(M, 20), 0, &AF_M, b, selected ? T_INK : i >= trk_live ? T_DIM : T_VALUE, row_bg);
-            fmt_int(a, drum_track_delay[i]);
+            fmt_int(a, track_delay_ms[i]);
             cv_text_in(tx[2], ry + CAP_IN(M, 20), 0, &AF_M, a, selected ? T_INK : i >= trk_live ? T_DIM : T_VALUE, row_bg);
             if (midi_fixed_vel[i]) fmt_int(a, midi_fixed_vel[i]);
             else str_cpy(a, "OFF", sizeof a);

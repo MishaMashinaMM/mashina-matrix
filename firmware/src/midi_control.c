@@ -120,8 +120,6 @@ static uint32_t midi_targets(uint32_t ch)
 static void midi_expression(track_t *t, const midi_channel_t *c)
 {
     int32_t range = ((int32_t)c->semis * 100 + c->cents) * 256 / 100;
-    if (drum_track(t))
-        return;
     midi_bend_target[trk_index(t)] = (int32_t)c->bend * range / (c->bend < 0 ? 8192 : 8191);
 }
 
@@ -168,17 +166,8 @@ static void midi_release_mask(uint32_t ch, uint32_t note, uint32_t mask)
         midi_owners[i]--;
         if (!--midi_ch[ch].owned[i])
             midi_ch[ch].targets &= (uint8_t)~(1u << i);
-#if FELUCCA_NO_SEQUENCER
         if (!midi_note_held(t, pitch) && !midi_local_held(t, pitch))
             input_off(t, pitch);
-#else
-        if (drum_track(t) && drum_oct_of(note)) {
-            dxo_off(t, DXO_MIDI + (ch << 7) + note);
-            if (!midi_local_held(t, drum_oct_base(note)))
-                input_off(t, drum_oct_base(note));
-        } else if (!midi_local_held(t, note))
-            input_off(t, note);              /* also checks other MIDI owners */
-#endif
     }
 }
 static void midi_release(uint32_t ch, uint32_t note)
@@ -187,15 +176,8 @@ static void midi_release(uint32_t ch, uint32_t note)
 }
 
 /* a MIDI note-on (ch, note) of track t. A note another key or MIDI note holds already sounds: not started again */
-static void midi_play(track_t *t, uint32_t ch, uint32_t note, uint32_t vel)
+static void midi_play(track_t *t, uint32_t note, uint32_t vel)
 {
-#if !FELUCCA_NO_SEQUENCER
-    if (drum_track(t) && drum_oct_of(note)) {          /* (0.8.5) the kit in another octave: its sound, ratcheted /
-                                                         * damped (seq.c dxo_on) */
-        dxo_on(t, drum_oct_base(note), drum_oct_of(note), vel, DXO_MIDI + (ch << 7) + note);
-        return;
-    }
-#endif
     if (!midi_note_held(t, note) && !midi_local_held(t, note))
         input_on(t, note, vel);
 }
@@ -220,7 +202,7 @@ static void midi_note_event(uint32_t ch, uint32_t note, uint32_t vel)
                 mask &= ~(1u << i);
                 continue;
             }
-            pitch = (int32_t)note + ((drum_track(t) || t->eng_req == ENGI_DRUMLAB) ? 0 : midi_transpose[i]);
+            pitch = (int32_t)note + midi_transpose[i];
             if (pitch < 0 || pitch > 127) {
                 mask &= ~(1u << i); /* out-of-range notes do not acquire ownership */
                 continue;
@@ -234,7 +216,7 @@ static void midi_note_event(uint32_t ch, uint32_t note, uint32_t vel)
                 mask &= ~(1u << i);
                 continue;
             }
-            midi_play(t, ch, (uint32_t)pitch, midi_sound_velocity(i, vel));
+            midi_play(t, (uint32_t)pitch, midi_sound_velocity(i, vel));
             midi_pitch_count[i][pitch]++;
             midi_owners[i]++;
             c->owned[i]++;
@@ -244,9 +226,7 @@ static void midi_note_event(uint32_t ch, uint32_t note, uint32_t vel)
     } else if (owners) {
         uint32_t release = owners;
         if (c->pedal) {
-            for (i = 0; i < NTRK; i++)
-                if (!drum_track(&trk[i]))
-                    release &= ~(1u << i);
+            release = 0; /* all MATRIX tracks sustain */
             mn_set(ch, note, owners | MIDI_PEDAL_NOTE);
         }
         midi_release_mask(ch, note, release);
@@ -339,13 +319,6 @@ static const uint8_t MIDI_CC_ENG[NENGINES] = {
 /* a CC sets parameter id of track t as a knob would: 0..127 over its range (the map's and MIDI LEARN's) */
 static void midi_cc_set(track_t *t, uint32_t id, uint32_t value)
 {
-    if (eng_idx(t->eng_req) == ENGI_DRUMLAB && id >= P_E0 && id < P_E0 + 8u) {
-        uint32_t ti = (uint32_t)(t - trk);
-        uint8_t scaled = (uint8_t)((value * 100u + 63u) / 127u);
-        drumlab_global_ensure(ti);
-        drumlab_global[ti][id - P_E0] = scaled;
-        return;
-    }
     const param_desc_t *d = param_desc_of(eng_idx(t->eng_req), id);
     int32_t v = d->min + ((int32_t)value * (d->max - d->min) + 63) / 127;
     if (d->max <= d->min || t->p[id] == v)

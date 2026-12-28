@@ -2,7 +2,7 @@
 
 M-VAVE FM1 custom firmware for a USB-expandable, two-dimensional morphing wavetable synth.
 
-**Development status: Stage 4B5 — dedicated MATRIX-only synthesis, resident store, RAM sound and performance workflow. Not installable FM1 firmware yet.** All original MASHINA engines are retired from the active registry. Physical flash/OTA writes and packaging remain locked until the MATRIX-specific memory map and target build are verified. The inherited editor, pattern browser and incompatible MFB1 backup path are retired. Legacy FM6 and speech engines and preset/project-reference codecs are removed. Percussion helpers and the inherited blocked sector store still require cleanup.
+**Development status: Stage 4B6A — dedicated MATRIX-only synthesis, resident store, RAM sound and performance workflow. Not installable FM1 firmware yet.** All original MASHINA engines are retired from the active registry. Physical flash/OTA writes and packaging remain locked until the MATRIX-specific memory map and target build are verified. The inherited editor, pattern browser and incompatible MFB1 backup path are retired. Legacy FM6 and speech engines and preset/project-reference codecs are removed. Shared audio, MIDI and performance FX no longer depend on percussion behavior; obsolete percussion panels/helpers and the inherited blocked sector store still require cleanup.
 
 ## Concept
 

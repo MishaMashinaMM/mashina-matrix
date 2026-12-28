@@ -156,7 +156,7 @@ static int mxp_capture(mx_performance *p,const char *name)
         required|=1u<<t[mxp_index(P_E0)] | 1u<<t[mxp_index(P_E1)];
         uint8_t *m=t+MXP_MIDI;
         m[0]=(uint8_t)midi_rx_channel(k); m[1]=(uint8_t)(midi_transpose[k]+36);
-        m[2]=(uint8_t)(midi_fine[k]+50); m[3]=midi_fixed_vel[k]; m[4]=drum_track_delay[k];
+        m[2]=(uint8_t)(midi_fine[k]+50); m[3]=midi_fixed_vel[k]; m[4]=track_delay_ms[k];
         memcpy(m+5,midi_zone[k],4); m[9]=midi_live_rx[k];
     }
     for(unsigned k=0;k<8;++k) if(required&(1u<<k)) {
@@ -195,7 +195,7 @@ static void mxp_apply_validated(const uint8_t *b)
         }
         const uint8_t *m=t+MXP_MIDI;
         midi_rx[k]=m[0]; midi_transpose[k]=(int8_t)(m[1]-36); midi_fine[k]=(int8_t)(m[2]-50);
-        midi_fixed_vel[k]=m[3]; drum_track_delay[k]=m[4]; memcpy(midi_zone[k],m+5,4);
+        midi_fixed_vel[k]=m[3]; track_delay_ms[k]=m[4]; memcpy(midi_zone[k],m+5,4);
         midi_live_rx[k]=m[9];
     }
     cm_count=b[MXP_CC]; memset(cm_rows,0,sizeof cm_rows);

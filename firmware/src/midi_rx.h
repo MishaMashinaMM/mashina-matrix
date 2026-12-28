@@ -9,8 +9,8 @@ static int8_t midi_transpose[NTRK];
 /* Per-project per-track fine tuning in cents, signed -50..+50.
  * Applies to pitched engines during rendering; no change to Note On owners. */
 static int8_t midi_fine[NTRK];
-/* Universal onset timing: offset per track for every engine (0..50 ms). */
-static uint8_t drum_track_delay[NTRK];
+/* MATRIX note on/off timing: offset per track (0..50 ms). */
+static uint8_t track_delay_ms[NTRK];
 /* Fixed sounding velocity, 0=OFF. Source velocity still controls zone eligibility. */
 static uint8_t midi_fixed_vel[NTRK];
 static inline uint32_t midi_sound_velocity(uint32_t track,uint32_t vel)

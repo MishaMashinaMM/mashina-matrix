@@ -89,36 +89,6 @@ static __attribute__((noinline)) void track_comb(track_t *t, int32_t *out, uint3
  * over the block, the state taken from the input on the way in (it was stale: a step each time CUT or RES crossed the
  * open LP) */
 static int32_t tf_ic1[NTRK], tf_ic2[NTRK];
-static int32_t tf_side[NTRK][4];                /* (0.6.81) a DRUM part's IMAGE sides' filter states (L ic1 ic2, R) */
-/* (0.6.81) a DRUM part's IMAGE: what each side gives up (eng_drum.c dx_sl dx_sr) filtered as the part is, or the side
- * taken out of the filtered sum was unfiltered: its highs back in raw, a grit like a bitcrusher. The same filter, linear,
- * in and out with the part's fades */
-static __attribute__((noinline)) void tf_sides(uint32_t ti, const tsvf_t *c, int32_t k, uint32_t ft, uint32_t was,
-                                               uint32_t on, uint32_t n)
-{
-    uint32_t sd, i;
-    for (sd = 0; sd < 2u; sd++) {
-        int32_t *b = sd ? dx_sr : dx_sl, ic1 = tf_side[ti][sd * 2u], ic2 = tf_side[ti][sd * 2u + 1u];
-        if (!was) {
-            ic1 = 0;
-            ic2 = b[0];
-        }
-        for (i = 0; i < n; i++) {
-            int32_t x = b[i], y, w = (int32_t)((i + 1u) << (12 - CTL_LOG2));
-            int32_t v3 = x - ic2, v1 = (c->a1 * ic1 + c->a2 * v3) >> 13, v2 = ic2 + ((c->a2 * ic1 + c->a3 * v3) >> 13);
-            ic1 = clamp(2 * v1 - ic1, -150000, 150000);
-            ic2 = clamp(2 * v2 - ic2, -150000, 150000);
-            y = ft == FT_HP ? x - v2 - ((k * v1) >> 12) : ft == FT_BP ? (k * v1) >> 12 : v2;
-            if (!was)
-                y = x + (((y - x) * w) >> 12);
-            else if (!on)
-                y = y + (((x - y) * w) >> 12);
-            b[i] = y;
-        }
-        tf_side[ti][sd * 2u] = ic1;
-        tf_side[ti][sd * 2u + 1u] = ic2;
-    }
-}
 static uint8_t tf_on[NTRK], tf_ft[NTRK];        /* the SVF in the chain the last block; the TYPE playing (0.6.71: a
                                                  * byte a track, not a bit: two cores write two tracks at once) */
 static uint8_t tf_cmb[NTRK];                    /* (0.6.81) the COMB ran the last block (its line live) */
@@ -182,10 +152,6 @@ static __attribute__((noinline)) void tf_run(track_t *t, int32_t *out, uint32_t 
                 y = y + (((x - y) * w) >> 12);          /* out */
             out[i] = y;
         }
-#if !MASHINA_SYNTH_ONLY
-        if ((dx_xon & 1u) && (&ENG_MATRIX == &ENG_DRUM || &ENG_MATRIX == &ENG_DRUMLAB))
-            tf_sides(ti, &c, k, ft, was, on, n > CTL ? CTL : n);
-#endif
         tf_on[ti] = (uint8_t)on;
     }
     tf_ic1[ti] = ic1;
@@ -604,7 +570,7 @@ static voice_t *voice_reuse(track_t *t, voice_t *v)
 #endif
 }
 
-/* POLY allocation (within the engine's voice cap). DRUM: reuse its lane; other engines: the same note.
+/* POLY allocation (within the engine's voice cap). Reuse the same note.
  * Else a free voice: ROTATE takes
  * the next one round-robin (release tails ring out), REUSE (or any GLIDE) takes
  * the free voice whose last pitch is closest, so poly portamento moves each
@@ -616,31 +582,8 @@ static voice_t *voice_alloc(track_t *t, uint32_t note)
 {
     uint32_t i, np = trk_nvoice(t), best = np, low = np, nfree = 0;
     int32_t bd = 0x7FFFFFFF;
-    if (t->engine == ENGI_DRUM || t->engine == ENGI_DRUMLAB) {
-        uint32_t lane = t->engine == ENGI_DRUM ? drum_lane(note) : drumlab_lane(note);
-        uint32_t ti = (uint32_t)(t - trk);
-        if (ti < NPART && lane < DV_NLANE12 && drum_retrigger[ti][lane]) {
-            voice_t *reuse = 0;
-            /* A pad may have several tails from when it was in OVERLAP.
-             * RESTART must discard ALL of them, not merely retrigger one.
-             * End the discarded voices immediately: a six-ms voice_kill
-             * fade would itself be audible as a second, overlapping hit. */
-            for (i = 0; i < np; i++) {
-                voice_t *old = &t->v[i];
-                uint32_t old_lane = t->engine == ENGI_DRUM ?
-                    (uint32_t)old->s[0] : drumlab_lane(old->note);
-                if (!old->active || old_lane != lane) continue;
-                if (!reuse) { reuse = old; continue; }
-                old->active = old->gate = old->stage = 0;
-                old->env = old->env_out = 0;
-            }
-            if (reuse) return voice_reuse(t, reuse);
-        }
-    }
     for (i = 0; i < np; i++) {
-        if (t->v[i].active && t->v[i].note == note &&
-            !(t->engine == ENGI_DRUM && drum_overlaps(t, drum_lane(note))) &&
-            t->engine != ENGI_DRUMLAB)
+        if (t->v[i].active && t->v[i].note == note)
             return voice_reuse(t, &t->v[i]);
         nfree += !t->v[i].active;
     }
@@ -847,57 +790,41 @@ static volatile uint8_t asleep_hit;                     /* (0.6.28) a note went 
 /* Additive live timing: shift the note trigger, not rendered audio.
  * Melodic Note Off receives the *same captured offset* as Note On, keeping
  * notes' original duration even if the player releases before the hit fires.
- * Drums are one-shot and retain their independent early-release behavior.
  * The fixed queue is bounded; when full we play immediately, never discard a
- * live strike. All state lives on the audio thread, with no allocations. */
-#define DRUM_DELAY_EVENTS 48u
-enum { TD_FREE, TD_WAIT_ON, TD_MELODIC_HELD, TD_WAIT_BOTH, TD_WAIT_OFF };
+ * live note. All state lives on the audio thread, with no allocations. */
+#define NOTE_DELAY_EVENTS 48u
+enum { TD_FREE, TD_WAIT_ON, TD_HELD, TD_WAIT_BOTH, TD_WAIT_OFF };
 typedef struct {
     uint32_t due, off_due, sequence;
     uint8_t track, note, vel, engine, state, released, offset_ms;
-} drum_delay_event_t;
-static drum_delay_event_t drum_delay_events[DRUM_DELAY_EVENTS] __attribute__((section(".pool")));
-static uint32_t drum_delay_clock, drum_delay_sequence;
-static uint8_t drum_delay_pending, drum_delay_firing;
+} note_delay_event_t;
+static note_delay_event_t note_delay_events[NOTE_DELAY_EVENTS] __attribute__((section(".pool")));
+static uint32_t note_delay_clock, note_delay_sequence;
+static uint8_t note_delay_pending, note_delay_firing;
 static void trk_note_on_raw(track_t *t, uint32_t note, uint32_t vel);
 static void trk_note_off_raw(track_t *t, uint32_t note);
 
-static int timing_is_drum(uint32_t engine)
-{
-    return engine == ENGI_DRUM || engine == ENGI_DRUMLAB ||
-           engine == ENGI_DRUMAC || engine == ENGI_DRUMIND;
-}
-static uint32_t drum_delay_lane(const track_t *t, uint32_t note)
-{
-    if (t->eng_req == ENGI_DRUM) return drum_lane(note);
-    if (t->eng_req == ENGI_DRUMAC) return ac_kind(note);
-    return drumlab_lane(note);
-}
 static uint32_t timing_samples(uint32_t ms)
 {
     return (FS * ms + 999u) / 1000u;
 }
-static void timing_event_free(drum_delay_event_t *e)
+static void timing_event_free(note_delay_event_t *e)
 {
     e->state = TD_FREE;
-    if (drum_delay_pending) drum_delay_pending--;
+    if (note_delay_pending) note_delay_pending--;
 }
-static int drum_delay_enqueue(track_t *t, uint32_t note, uint32_t vel)
+static int note_delay_enqueue(track_t *t, uint32_t note, uint32_t vel)
 {
-    uint32_t ti = (uint32_t)(t - trk), delay, lane;
-    if (drum_delay_firing || ti >= NTRK) return 0;
-    delay = drum_track_delay[ti];
-    if (timing_is_drum(t->eng_req) && ti < NPART) {
-        lane = drum_delay_lane(t, note);
-        if (lane < DV_NLANE12) delay += drum_pad_delay[ti][lane];
-    }
+    uint32_t ti = (uint32_t)(t - trk), delay;
+    if (note_delay_firing || ti >= NTRK) return 0;
+    delay = track_delay_ms[ti];
     if (!delay) return 0;
-    for (uint32_t i = 0; i < DRUM_DELAY_EVENTS; i++) {
-        drum_delay_event_t *e = &drum_delay_events[i];
+    for (uint32_t i = 0; i < NOTE_DELAY_EVENTS; i++) {
+        note_delay_event_t *e = &note_delay_events[i];
         if (e->state != TD_FREE) continue;
-        e->due = drum_delay_clock + timing_samples(delay);
+        e->due = note_delay_clock + timing_samples(delay);
         e->off_due = 0u;
-        e->sequence = ++drum_delay_sequence;
+        e->sequence = ++note_delay_sequence;
         e->track = (uint8_t)ti;
         e->note = (uint8_t)note;
         e->vel = (uint8_t)vel;
@@ -905,7 +832,7 @@ static int drum_delay_enqueue(track_t *t, uint32_t note, uint32_t vel)
         e->released = 0u;
         e->offset_ms = (uint8_t)delay;
         e->state = TD_WAIT_ON;
-        drum_delay_pending++;
+        note_delay_pending++;
         return 1;
     }
     return 0; /* overloaded: immediate note, with normal immediate release */
@@ -914,13 +841,13 @@ static int drum_delay_enqueue(track_t *t, uint32_t note, uint32_t vel)
  * offset captured on Note On; no dependence on current knob position.
  * Only the most recent matching hit receives this off (repeated notes).
  * Return true to avoid releasing a melodic voice before its shifted off. */
-static int drum_delay_release(track_t *t, uint32_t note)
+static int note_delay_release(track_t *t, uint32_t note)
 {
     uint32_t ti = (uint32_t)(t - trk);
-    if (drum_delay_firing || !drum_delay_pending) return 0;
-    drum_delay_event_t *best = 0;
-    for (uint32_t i = 0; i < DRUM_DELAY_EVENTS; i++) {
-        drum_delay_event_t *e = &drum_delay_events[i];
+    if (note_delay_firing || !note_delay_pending) return 0;
+    note_delay_event_t *best = 0;
+    for (uint32_t i = 0; i < NOTE_DELAY_EVENTS; i++) {
+        note_delay_event_t *e = &note_delay_events[i];
         if (e->state == TD_FREE || e->track != ti || e->note != note ||
             e->released || e->engine != t->eng_req) continue;
         if (!best || (int32_t)(e->sequence - best->sequence) > 0)
@@ -928,26 +855,24 @@ static int drum_delay_release(track_t *t, uint32_t note)
     }
     if (!best) return 0;
     best->released = 1u;
-    if (timing_is_drum(best->engine))
-        return 0; /* one-shot drum: preserve its original Note Off */
-    best->off_due = drum_delay_clock + timing_samples(best->offset_ms);
+    best->off_due = note_delay_clock + timing_samples(best->offset_ms);
     best->state = best->state == TD_WAIT_ON ? TD_WAIT_BOTH : TD_WAIT_OFF;
     return 1;
 }
-static void drum_delay_drop_track(uint32_t ti)
+static void note_delay_drop_track(uint32_t ti)
 {
-    if (!drum_delay_pending) return;
-    for (uint32_t i = 0; i < DRUM_DELAY_EVENTS; i++)
-        if (drum_delay_events[i].state != TD_FREE &&
-            drum_delay_events[i].track == ti)
-            timing_event_free(&drum_delay_events[i]);
+    if (!note_delay_pending) return;
+    for (uint32_t i = 0; i < NOTE_DELAY_EVENTS; i++)
+        if (note_delay_events[i].state != TD_FREE &&
+            note_delay_events[i].track == ti)
+            timing_event_free(&note_delay_events[i]);
 }
-static void drum_delay_process(uint32_t n)
+static void note_delay_process(uint32_t n)
 {
-    drum_delay_clock += n;
-    if (!drum_delay_pending) return;
-    for (uint32_t i = 0; i < DRUM_DELAY_EVENTS; i++) {
-        drum_delay_event_t *e = &drum_delay_events[i];
+    note_delay_clock += n;
+    if (!note_delay_pending) return;
+    for (uint32_t i = 0; i < NOTE_DELAY_EVENTS; i++) {
+        note_delay_event_t *e = &note_delay_events[i];
         if (e->state == TD_FREE) continue;
         uint32_t ti = e->track, note = e->note, vel = e->vel;
         if (ti >= NTRK || trk[ti].eng_req != e->engine) {
@@ -955,25 +880,21 @@ static void drum_delay_process(uint32_t n)
             continue;
         }
         if ((e->state == TD_WAIT_ON || e->state == TD_WAIT_BOTH) &&
-            (int32_t)(drum_delay_clock - e->due) >= 0) {
-            uint8_t early_release = e->released;
-            drum_delay_firing = 1u;
+            (int32_t)(note_delay_clock - e->due) >= 0) {
+            note_delay_firing = 1u;
             trk_note_on_raw(&trk[ti], note, vel);
-            if (timing_is_drum(e->engine)) {
-                if (early_release) trk_note_off_raw(&trk[ti], note);
-                timing_event_free(e);
-            } else if (e->state == TD_WAIT_BOTH) {
+            if (e->state == TD_WAIT_BOTH) {
                 e->state = TD_WAIT_OFF;
             } else {
-                e->state = TD_MELODIC_HELD;
+                e->state = TD_HELD;
             }
-            drum_delay_firing = 0u;
+            note_delay_firing = 0u;
         }
         if (e->state == TD_WAIT_OFF &&
-            (int32_t)(drum_delay_clock - e->off_due) >= 0) {
-            drum_delay_firing = 1u;
+            (int32_t)(note_delay_clock - e->off_due) >= 0) {
+            note_delay_firing = 1u;
             trk_note_off_raw(&trk[ti], note);
-            drum_delay_firing = 0u;
+            note_delay_firing = 0u;
             timing_event_free(e);
         }
     }
@@ -986,10 +907,9 @@ static void trk_note_on_raw(track_t *t, uint32_t note, uint32_t vel)
         asleep_hit = 1;                                 /* (0.6.28) a note for a track asleep: the UI says so */
         return;
     }
-    if (t->p[P_MUTE] || ((trk_hush >> ((uint32_t)(t - trk) % NTRK)) & 1u) ||
-        (t->engine == ENGI_DRUM && drum_muted(note)))   /* (DRUM: its group mutes) */
+    if (t->p[P_MUTE] || ((trk_hush >> ((uint32_t)(t - trk) % NTRK)) & 1u))
         return;
-    if (drum_delay_enqueue(t, note, vel)) return;
+    if (note_delay_enqueue(t, note, vel)) return;
     if (pfx_note(t, note, vel))                         /* the punch-in effects (pfx.c): a repeat holds the track */
         return;
     if (t->xf_on || t->eng_req != t->engine) {          /* engine switch under way: after the fade */
@@ -1001,29 +921,6 @@ static void trk_note_on_raw(track_t *t, uint32_t note, uint32_t vel)
         t->xp_note[i] = (uint8_t)note;
         t->xp_vel[i] = (uint8_t)vel;
         return;
-    }
-    if (t->engine == ENGI_DRUM || t->engine == ENGI_DRUMLAB) {
-        uint32_t ti = (uint32_t)(t - trk);
-        uint32_t lane = t->engine == ENGI_DRUM ? drum_lane(note) : drumlab_lane(note);
-        if (ti < NPART && lane < DV_NLANE12) {
-            uint32_t group = drum_perf_choke[ti][lane];
-            if (group) for (i = 0; i < NVOICE; i++) {
-                voice_t *old = &t->v[i];
-                uint32_t old_lane = t->engine == ENGI_DRUM ?
-                    (uint32_t)old->s[0] : drumlab_lane(old->note);
-                if (old->active && old_lane < DV_NLANE12 && old_lane != lane &&
-                    drum_perf_choke[ti][old_lane] == group)
-                    voice_kill(old);                 /* six-millisecond click-free fade */
-            }
-            vel = drum_perf_velocity(ti, lane, vel);
-        }
-    }
-    if (t->engine == ENGI_DRUMAC && ac_kind(note) == AC_HAT_C) {
-        /* Choke across octaves too: closed hat kills only open-hat tails,
-         * preserving independent crash and ride cymbals. */
-        for (i = 0; i < NVOICE; i++)
-            if (t->v[i].active && ac_kind(t->v[i].note) == AC_HAT_O)
-                voice_kill(&t->v[i]);
     }
     mod_note(t, note, vel);                             /* the matrix's VEL / KEY / RAND */
     for (i = 0; i < NVOICE; i++)
@@ -1061,44 +958,13 @@ static void trk_note_on_raw(track_t *t, uint32_t note, uint32_t vel)
 
 static void trk_note_on(track_t *t, uint32_t note, uint32_t vel)
 {
-    uint32_t ti = (uint32_t)(t - trk), lane;
-    if (t->eng_req == ENGI_DRUM && ti < NPART) {
-        if (drum_midi_custom[ti]) {
-            /* Explicit map: exact MIDI notes, including duplicate layers. */
-            for (lane = 0; lane < DV_NLANE12; lane++)
-                if (drum_midi_note[ti][lane] == note)
-                    trk_note_on_raw(t, lane < DV_NLANE ?
-                                        DRUM_LANE_NOTE[lane] : DRUM_NOTE12[lane], vel);
-        } else {
-            /* Factory kit is chromatic in EVERY octave, matching other drums.
-             * Keep internal GM sound notes independent of incoming MIDI pitch. */
-            for (lane = 0; lane < DV_NLANE12; lane++)
-                if (DRUM_NOTE12[lane] % 12u == note % 12u) {
-                    trk_note_on_raw(t, lane < DV_NLANE ?
-                                        DRUM_LANE_NOTE[lane] : DRUM_NOTE12[lane], vel);
-                    break;
-                }
-        }
-        return;
-    }
-    if ((t->eng_req == ENGI_DRUMLAB || t->eng_req == ENGI_DRUMAC ||
-         t->eng_req == ENGI_DRUMIND) && ti < NPART && drumlab_midi_custom[ti]) {
-        /* Every matching lane is a separate hit, including duplicate MIDI
-         * assignments on the same track. Voice stealing remains centralized
-         * in voice_alloc: the global NVOICE budget is unchanged. */
-        for (lane = 0; lane < DLAB_LANES; lane++)
-            if (drumlab_midi_note[ti][lane] == note)
-                trk_note_on_raw(t, t->eng_req == ENGI_DRUMAC ?
-                                    AC_NOTES[lane] : 36u + lane, vel);
-        return;
-    }
     trk_note_on_raw(t, note, vel);
 }
 
 static void trk_note_off_raw(track_t *t, uint32_t note)
 {
     uint32_t i, k = 0, mode = trk_vmode(t);
-    if (drum_delay_release(t, note)) return;
+    if (note_delay_release(t, note)) return;
     for (i = 0; i < t->xp_n; i++)                       /* not sounding yet (engine switch): forget it */
         if (t->xp_note[i] != note) {
             t->xp_note[k] = t->xp_note[i];
@@ -1125,48 +991,19 @@ static void trk_note_off_raw(track_t *t, uint32_t note)
     for (i = 0; i < NVOICE; i++)                        /* a fallback above already has its new pitch */
         if (t->v[i].note == note && t->v[i].gate) {
             t->v[i].gate = 0;
-            /* One-shot percussion owns its decay, including hits whose Note
-             * Off arrives before their first audio block. Melodic release,
-             * explicit choke and panic retain their existing behavior. */
-            if (!ENG_MATRIX.oneshot)
-                t->v[i].stage = 3;
+            t->v[i].stage = 3;
         }
 }
 
 static void trk_note_off(track_t *t, uint32_t note)
 {
-    uint32_t ti = (uint32_t)(t - trk), lane;
-    if (t->eng_req == ENGI_DRUM && ti < NPART) {
-        if (drum_midi_custom[ti]) {
-            for (lane = 0; lane < DV_NLANE12; lane++)
-                if (drum_midi_note[ti][lane] == note)
-                    trk_note_off_raw(t, lane < DV_NLANE ?
-                                         DRUM_LANE_NOTE[lane] : DRUM_NOTE12[lane]);
-        } else {
-            for (lane = 0; lane < DV_NLANE12; lane++)
-                if (DRUM_NOTE12[lane] % 12u == note % 12u) {
-                    trk_note_off_raw(t, lane < DV_NLANE ?
-                                         DRUM_LANE_NOTE[lane] : DRUM_NOTE12[lane]);
-                    break;
-                }
-        }
-        return;
-    }
-    if ((t->eng_req == ENGI_DRUMLAB || t->eng_req == ENGI_DRUMAC ||
-         t->eng_req == ENGI_DRUMIND) && ti < NPART && drumlab_midi_custom[ti]) {
-        for (lane = 0; lane < DLAB_LANES; lane++)
-            if (drumlab_midi_note[ti][lane] == note)
-                trk_note_off_raw(t, t->eng_req == ENGI_DRUMAC ?
-                                     AC_NOTES[lane] : 36u + lane);
-        return;
-    }
     trk_note_off_raw(t, note);
 }
 
 static void trk_all_off(track_t *t)
 {
     uint32_t i;
-    drum_delay_drop_track((uint32_t)(t - trk));
+    note_delay_drop_track((uint32_t)(t - trk));
     for (i = 0; i < NVOICE; i++) {
         t->v[i].gate = 0;
         t->v[i].stage = t->v[i].active ? 3 : 0;
@@ -1418,20 +1255,17 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
     int32_t lfo = mulq15(t->lfo_val, t->lfo_fade);
     /* Global master TUNE plus each melodic track's project FINE (cents).
      * Reuse the existing fractional-semitone render path: no MIDI note
-     * modification, therefore no change to Note Off, sustain or zones.
-     * Drums keep their original tuning behavior, as with TRN. */
+     * modification, therefore no change to Note Off, sustain or zones. */
     uint32_t ti = (uint32_t)(t - trk);
 #if MASHINA_WEIGHTED_POLY
     const int split = voice_split_track == ti + 1u && n == CTL;
     uint32_t render_mask = 0;
 #endif
-    int32_t cents = song.g[G_TUNE] + ((e == &ENG_DRUM || e == &ENG_DRUMLAB) ? 0 : midi_fine[ti]);
+    int32_t cents = song.g[G_TUNE] + midi_fine[ti];
     int32_t tune = cents >= 0 ? cents * 16 / 100 : -((-cents * 16 + 99) / 100);
     int32_t tune_fine = (cents * 16 - tune * 100) * 2367 / 16000;
     int32_t bend, bend16, bend_fine;
-    if ((&ENG_MATRIX) == &ENG_DRUM) {
-        midi_bend_q8[ti] = midi_bend_target[ti] = 0;
-    } else {
+    {
         int32_t d = midi_bend_target[ti] - midi_bend_q8[ti];
         /* ~6 ms smoothing, with an exact landing (no permanent small offset). */
         midi_bend_q8[ti] += d > 0 ? (d < 4 ? d : (d + 3) / 4) : (d > -4 ? d : (d - 3) / 4);
@@ -1458,14 +1292,9 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
         t->mo_prev = (uint16_t)c;
         t->mo_cur = (uint16_t)(c + clamp(g - c, -(3 << 8), 3 << 8));
     }
-#if !MASHINA_SYNTH_ONLY
-    dx_xon = 0;                                         /* (0.6.48) a DRUM part's IMAGE and SENDs (eng_drum.c) */
-    if (e == &ENG_DRUM || e == &ENG_DRUMLAB || e == &ENG_DRUMAC || e == &ENG_DRUMIND)
-        drum_side_begin(t, n);
-#endif
     if (e->block)                                       /* the engine's per-part work (WHEEL: bars, rotor) */
         e->block(t);
-    damt = e == &ENG_DRUM ? 0 : 127 - clamp(p[P_DRIFT], 0, 127);   /* (0.7.8) DRIFT, 127 stored = 0 % */
+    damt = 127 - clamp(p[P_DRIFT], 0, 127);   /* (0.7.8) DRIFT, 127 stored = 0 % */
     if (damt)
         drift_clk[ti]++;
     /* Shared LFO contributions: preserve original fixed-point rounding. */
@@ -1569,13 +1398,7 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
     if (split && nr)
         voice_split_dispatch(t, out, n, render_mask, nr);
 #endif
-#if !MASHINA_SYNTH_ONLY
-    if (nr && e == &ENG_DRUM)                           /* (0.6.16) DRUM-X: DRV and the knee on the kit's sum */
-        drum_bus(t, out, n);
-#endif
     if (nr && (t->p[P_FTYPE] || t->p[P_FCUT] < 127 || t->p[P_FRES] || tf_on[(uint32_t)(t - trk) % NTRK] ||
-               ((e == &ENG_WHEEL || e == &ENG_DRUM) && (t->p[P_LD_FLT] || t->p[P_ED_FLT])) ||   /* (0.6.81: their
-                                                         * only filter, for the LFO / ENV -> FILTER) */
                tf_xb[(uint32_t)(t - trk) % NTRK] || tf_cmb[(uint32_t)(t - trk) % NTRK]))
         /* (JIANT 0.5) the FILTER (track_post); 0.6.8: and a block more to leave the chain (track_filter's fade) */
         track_post(t, e, out, n);

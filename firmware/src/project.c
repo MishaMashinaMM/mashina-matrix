@@ -187,7 +187,7 @@ static void system_init(void)
     fx_quality_unpack(0);
     midi_zone_reset();memset(midi_transpose,0,sizeof midi_transpose);
     memset(midi_fine,0,sizeof midi_fine);memset(midi_fixed_vel,0,sizeof midi_fixed_vel);
-    memset(drum_track_delay,0,sizeof drum_track_delay);
+    memset(track_delay_ms,0,sizeof track_delay_ms);
     memset(macro_v,0,sizeof macro_v);memset(cm_rows,0,sizeof cm_rows);cm_count=0;
     midi_live_split_reset();
     for(unsigned k=0;k<NTRK;++k) midi_rx[k]=(uint8_t)(k+1u);

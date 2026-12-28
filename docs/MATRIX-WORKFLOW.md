@@ -43,7 +43,7 @@ framework and will be pared down to the MATRIX project/USB workflow.
 Eight legacy engine source files are deleted: ANALOG, PHASE, LOFI, NOISE,
 WHEEL, INDUSTRIAL, BRASS and ATMOS. Remaining legacy engine entry callbacks
 and sound preset imports have been disconnected or removed. The old
-numeric IDs and some unneeded patch/percussion/speech UI support remain
+numeric IDs and some unneeded percussion patch/UI support remain
 transitional because the inherited project and panel code still references
 them. They are not compatible sound formats, selectable engines, or a
 commitment to maintain such compatibility. Retired sources are available in
@@ -163,3 +163,15 @@ The reserved MIDI performance commands on channels 13–15 operate on tracks
 CC87 (reset). Variations affect MIX, CUT, RES, oscillator A/B X/Y and DIST
 only. Reset restores those variation controls while preserving subsequent
 changes to bank selection, pitch, mixer, routing and other controls.
+
+
+## Stage 4B6A: melodic performance paths
+
+All six MATRIX tracks retain incoming MIDI transpose, fine tuning, pitch
+bend, fixed velocity, sustain, zones and 0–50 ms track note delay. Delay
+offset is captured at Note On and applied to Note Off, preserving note
+duration even when the player changes the setting or releases the key before
+the delayed onset. All-off discards pending events. The MXP1 performance
+record is unchanged. Percussion-specific voice allocation, choking, pad
+mapping, mixer contour and fills are removed; obsolete percussion panels and
+helpers are still pending source cleanup.

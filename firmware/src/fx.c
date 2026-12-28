@@ -22,11 +22,6 @@ static uint8_t fx_bus_quality[3]={2,2,2}, fx_lite_mask;
  * their original FULL stereo path for reference tests. */
 #define FX_BUS_MONO(i) (MASHINA_SYNTH_ONLY || FX_BUS_LITE(i))
 
-/* Lightweight built-in DRUM-AC contour. Global EQ remains unchanged. */
-#if !MASHINA_SYNTH_ONLY
-#include "drumac_tone.c"
-#endif
-
 #define CHO_LEN 2048u
 static union {
     int16_t s[DLY_LEN];
@@ -1078,8 +1073,6 @@ static __attribute__((noinline)) void rev_reso(const int32_t *rev_in, int32_t *o
     int32_t sz = GFX(GF_RSIZE), dk = 32767 - 60 * 200, note[4], deg = 0, nn;
     int32_t fb = sz <= 100 ? 26000 + sz * 52 : clamp(31200 + (sz - 100) * 58, 0, 32740);   /* (0.5.1: the top of SIZE
                                                          * rings on for tens of seconds: 0.9992 at 127, was 0.995) */
-    for (k = 0; k < NTRK; k++)                           /* the song's scale: the first melodic track's (they share it) */
-        if (ENGINES[eng_idx(trk[k].eng_req)] != &ENG_DRUM) { t = &trk[k]; break; }
     mask = scale_mask(t) & 0xFFFu;
     if (!mask) mask = 0xFFFu;
     nn = 48 + t->p[P_ROOT];
@@ -2151,43 +2144,6 @@ static __attribute__((noinline)) int32_t autopan(const track_t *t, uint32_t ti, 
     return ((v >> 7) * clamp(p[P_APDEP], 0, 127)) >> 1;   /* (+-256 x 127 / 2: +-64 << 8 at full depth) */
 }
 
-/* (JIANT 0.6.48) a DRUM part's IMAGE and SENDs (eng_drum.c dx_sl dx_sr dx_sb), after mix_part's loop put its sum in: what
- * each side gives up (at the part's LEVEL ramp lq and PAN gains gl gr, as that loop), each bus fed by its sounds; pm0 ..
- * pm1 the FX layer's mute over the block (perform.c perf_mute: 32768 open) */
-static __attribute__((noinline)) void drum_mix(int32_t *ol, int32_t *or_, uint32_t n, int32_t lq, int32_t dl, int32_t gl,
-                                               int32_t dgl, int32_t gr, int32_t dgr, int32_t pm0, int32_t pm1,
-                                               int32_t *const sd[3])   /* (0.6.71: this core's sends) */
-{
-    uint32_t i, b, on = dx_xon;
-    int32_t dpm = (pm1 - pm0) / (int32_t)(n ? n : 1u), mute = pm0 != 32768 || pm1 != 32768;
-    int32_t *sl = dx_sl, *sr = dx_sr, (*sb)[CTL] = dx_sb;   /* (0.7.8: this core's) */
-    if (n > CTL)
-        n = CTL;
-    if (mute)                                           /* (the FX layer's mute: on what is taken and sent too) */
-        for (i = 0; i < n; i++) {
-            uint32_t g = (uint32_t)(pm0 + dpm * (int32_t)i) << 1;
-            sl[i] = mulq16(sl[i], g);
-            sr[i] = mulq16(sr[i], g);
-            sb[0][i] = mulq16(sb[0][i], g);
-            sb[1][i] = mulq16(sb[1][i], g);
-            sb[2][i] = mulq16(sb[2][i], g);
-        }
-    if (on & 1u) {                                      /* what each side gives up, at the part's LEVEL and PAN */
-        int32_t q = lq, l = gl, r = gr;
-        for (i = 0; i < n; i++, q += dl, l += dgl, r += dgr) {
-            ol[i] -= ((((sl[i] >> 2) * (q >> 8)) >> 10) * l) >> 12;
-            or_[i] -= ((((sr[i] >> 2) * (q >> 8)) >> 10) * r) >> 12;
-        }
-    }
-    for (b = 0; b < 3u; b++)                            /* each bus its sounds' */
-        if ((on >> (b + 1u)) & 1u) {
-            const int32_t *x = sb[b];
-            int32_t *d = sd[b], q = lq;
-            for (i = 0; i < n; i++, q += dl)
-                d[i] += ((x[i] >> 2) * (q >> 8)) >> 10;
-        }
-}
-
 /* one synth part into the dry mix and the sends; a part with no voice sounding costs
  * the LFO tick and a cleared buffer only (after the DIST tail has run out) */
 static inline __attribute__((always_inline)) void mix_part(track_t *t, uint32_t n)   /* (0.6.78: inlined in both
@@ -2208,9 +2164,6 @@ static inline __attribute__((always_inline)) void mix_part(track_t *t, uint32_t 
         pf.mg[(uint32_t)(t - trk) % NTRK] = 32768;
         if (!on) {
             mp_seen[(uint32_t)(t - trk) % NTRK] = 0;
-#if !MASHINA_SYNTH_ONLY
-            ac_tone_forget((uint32_t)(t - trk) % NTRK);
-#endif
             return;
         }
     }
@@ -2220,31 +2173,13 @@ static inline __attribute__((always_inline)) void mix_part(track_t *t, uint32_t 
     uint32_t sound_now = track_render(t, b, n);
     if (sound_now) {
         t->tail = 16;                                   /* blocks of DIST state to run out after the last voice */
-#if !MASHINA_SYNTH_ONLY
-        if (t->engine == ENGI_DRUMAC)
-            ac_tone[ti_tone].tail_blocks = AC_TONE_TAIL_BLOCKS;
-    } else if (t->engine == ENGI_DRUMAC && ac_tone[ti_tone].tail_blocks) {
-        /* Keep processing silence through the filter until the low-pole
-         * tail dies, rather than discarding its state at every note-off. */
-        ac_tone[ti_tone].tail_blocks--;
-#endif
     } else if (!uin && (!t->tail || !FX_ENABLED(FQ_DIST) || !t->p[P_DIST] || !--t->tail)) {
         if(!FX_ENABLED(FQ_DIST))t->tail=0;
         mp_seen[ti_tone] = 0;                            /* silent: reset mixer ramp */
-#if !MASHINA_SYNTH_ONLY
-        ac_tone_forget(ti_tone);
-#endif
         if (MOD.on)
             mod_end(t);
         return;
     }
-#if !MASHINA_SYNTH_ONLY
-    /* In-engine AC contour: once per mono track, before distortion/sends. */
-    if (t->engine == ENGI_DRUMAC)
-        ac_tone_process(t, b, n);
-    else if (ac_tone[ti_tone].ready)
-        ac_tone_forget(ti_tone);
-#endif
     {
         uint32_t ti = (uint32_t)(t - trk) % NTRK;
         int32_t lvl = LEVEL_Q12[t->p[P_LEVEL] & 127] << 8, pan = t->p[P_PAN] << 8, l0, p0, lq, dl, gl, gr, dgl, dgr;
@@ -2280,7 +2215,7 @@ static inline __attribute__((always_inline)) void mix_part(track_t *t, uint32_t 
         int32_t pre[CTL];
         if (fx_stems)                                   /* (0.7.1) the part's stem: what it adds to the mix */
             stem_pre(pre, ol, or_, n);
-        if ((duck_g0 < 32767 || duck_g1 < 32767) && ENGINES[t->engine] != &ENG_DRUM)   /* DUCK: the kick's */
+        if (duck_g0 < 32767 || duck_g1 < 32767)
             lq = duck_ramp(l0 >> 8, mp_lvl[ti] >> 8, &dl);
 #if MASHINA_RENDER_EXPERIMENT
         if(FX_ENABLED(FQ_DIST)){
@@ -2291,9 +2226,8 @@ static inline __attribute__((always_inline)) void mix_part(track_t *t, uint32_t 
 #else
         track_dist(t,b,n);
 #endif
-        int32_t pm0 = 32768, pm1 = 32768;               /* (0.6.48: drum_mix's; pf.mg counts only while muting) */
+        int32_t pm1 = 32768;                               /* pf.mg counts only while muting */
         if ((pf.mute >> (t - trk)) & 1u) {
-            pm0 = pf.mg[ti];
             perf_mute((uint32_t)(t - trk), b, n);       /* perform.c: a black key in the FX layer */
             pm1 = pf.mg[ti];
         }
@@ -2303,14 +2237,6 @@ static inline __attribute__((always_inline)) void mix_part(track_t *t, uint32_t 
             return;
         }
         int32_t lq0 = lq, gl0 = gl, gr0 = gr;           /* (0.7.5: uin_mix, the same ramps) */
-#if !MASHINA_SYNTH_ONLY
-        if (dx_xon && (ENGINES[t->engine] == &ENG_DRUM || ENGINES[t->engine] == &ENG_DRUMLAB ||
-                       ENGINES[t->engine] == &ENG_DRUMAC || ENGINES[t->engine] == &ENG_DRUMIND))
-        {
-            int32_t *const sx[3] = {sc, sd, sr};
-            drum_mix(ol, or_, n, lq, dl, gl, dgl, gr, dgr, pm0, pm1, sx);
-        }
-#endif
         for (i = 0; i < n; i++, lq += dl, gl += dgl, gr += dgr) {
             int32_t x = ((b[i] >> 2) * (lq >> 8)) >> 10, a = x < 0 ? -x : x;   /* pre-shift: 8 loud voices */
             int32_t xs = clamp(x, -xmax, xmax);         /* sends: mulq15 would overflow */
@@ -2340,45 +2266,6 @@ static inline __attribute__((always_inline)) void mix_part(track_t *t, uint32_t 
     }
     if (MOD.on)
         mod_end(t);                                     /* the stored values back */
-}
-
-/* (JIANT 0.5.1) DRUM-X X-MOD's LFO, a block: its cycle RATE's bars or notes of the tempo, on the transport's grid while
- * it plays (ms_clock: in time with the bar), free while stopped; dx_mot_v (eng_drum.c) the MORPH offset, +-DPTH/2 */
-static uint32_t dx_mot_free, dx_mot_cyc;
-static int32_t dx_mot_sh;
-static __attribute__((noinline)) void dx_mot_block(uint32_t n)
-{
-    static const uint8_t Q8[9] = {0, 64, 32, 16, 8, 4, 2, 1, 1};   /* the cycle in 1/16 notes x 4 .. (1/32: half) */
-    uint32_t r = dx_mot[XM_RATE], len, pos, ph, cyc;
-    int32_t w;
-    dx_mot_free += n;
-    if (!r || r > 8u || !dx_mot[XM_DPTH]) {
-        dx_mot_v = 0;
-        return;
-    }
-    len = beat_samples() * Q8[r] / 4u;                  /* (a quarter = 4 sixteenths) */
-    if (r == 8u)
-        len = beat_samples() / 8u;
-    if (len < 64u)
-        len = 64u;
-    pos = song.playing ? ms_clock : dx_mot_free;
-    cyc = pos / len;
-    ph = (uint32_t)(((uint64_t)(pos % len) << 32) / len);
-    switch (dx_mot[XM_SHPE]) {
-    case 1: w = ph < 0x80000000u ? (int32_t)(ph >> 15) - 32768 : 98303 - (int32_t)(ph >> 15); break;   /* TRI */
-    case 2: w = (int32_t)(ph >> 16) - 32768; break;                                                   /* SAW */
-    case 3: w = 32767 - (int32_t)(ph >> 16); break;                                                   /* RAMP */
-    case 4:                                                                                             /* S&H */
-        if (cyc != dx_mot_cyc) {
-            dx_mot_rng = dx_mot_rng * 1664525u + 1013904223u;
-            dx_mot_sh = (int32_t)(dx_mot_rng >> 16) - 32768;
-        }
-        w = dx_mot_sh;
-        break;
-    default: w = osc_sine(ph); break;                                                                  /* SINE */
-    }
-    dx_mot_cyc = cyc;
-    dx_mot_v = (w * dx_mot[XM_DPTH]) >> 16;             /* (+-DPTH / 2) */
 }
 
 /* (0.9.8) MENU > USB STEMS: the SLICER as mix_block runs it (with FX ON the returns into it first), traced (slicer.c
@@ -2463,11 +2350,9 @@ static __attribute__((noinline)) void perf_master(int32_t *out, uint32_t n)
 }
 
 /* (JIANT 0.6.71) the second core (hal/fm1_multicore.h). Each block, while core 0 renders its parts, core 1 renders
- * some synth parts of its own into its own buffers (c1_buf, c1_mix; mod.c, fm6_core.c, voice.c keep theirs a core);
- * they are added in after it is done: the same sum, the same sound as one core. The DRUM parts go together, on one core
- * or the other (DRUM-X's kit and its IMAGE / SEND buffers are one for all; 0.6.71: always core 0). The parts go to
- * whichever core has less to do, by what each took the last blocks (0.6.73: measured; was their sounding voices and
- * engines, mc_split). A core 1 that misread, faulted or did not come back is held for good: its block of those parts is
+ * some synth parts of its own into its own buffers (c1_buf, c1_mix; mod.c, voice.c keep theirs a core);
+ * they are added in after it is done: the same sum, the same sound as one core. Tracks go to
+ * whichever core has less to do, by what each took the last blocks (mc_split). A core 1 that misread, faulted or did not come back is held for good: its block of those parts is
  * dropped and core 0 renders every part from the next one. REC held at power-on: core 0 alone (mc_off). MENU > ABOUT
  * says which (mc_status) */
 #if FELUCCA_DUAL_CORE
@@ -2566,24 +2451,16 @@ static __attribute__((noinline)) void mix_part_m0(track_t *t, uint32_t n) { mix_
 #else
 #define mix_part_m0 mix_part_m
 #endif
-/* the parts for core 1 this block (a bit each): whichever core has less to do takes the dearest left. The DRUM parts
- * go together, as one (DRUM-X's kit and its IMAGE / SEND buffers are one for all): on one core or the other */
+/* Work assignment: whichever core has less to do takes the most expensive remaining track. */
 static __attribute__((noinline)) uint32_t mc_split(uint32_t c1)   /* c1: what core 1 has already (0.6.75: the buses) */
 {
-    uint32_t i, j, c0 = 0, mask = 0, cost[NPART + 1], unit[NPART + 1], nu = 0, left = 0;
-    cost[0] = unit[0] = 0;
-    nu = 1;                                              /* (item 0: the DRUM parts) */
+    uint32_t i, j, c0 = 0, mask = 0, cost[NPART], unit[NPART], nu = 0, left = 0;
     for (i = 0; i < NPART && i < trk_live; i++) {
         uint32_t v = mc_cost(&trk[i]), c = v ? mc_tk[i] + v * MC_VW : 0u;
         if (!c)
             continue;
-        if (ENGINES[trk[i].engine] == &ENG_DRUM) {
-            cost[0] += c;
-            unit[0] |= 1u << i;
-        } else {
-            cost[nu] = c;
-            unit[nu++] = 1u << i;
-        }
+        cost[nu] = c;
+        unit[nu++] = 1u << i;
     }
     for (i = 0; i < nu; i++)
         if (unit[i])
@@ -2725,11 +2602,7 @@ static __attribute__((noinline)) uint8_t voice_split_pick(void)
         uint32_t active=0;
         for (uint32_t i=0;i<NVOICE;i++) active += !!t->v[i].active;
         if (!active) {
-            if (p<trk_live && ((t->tail && t->p[P_DIST])
-#if !MASHINA_SYNTH_ONLY
-                || ac_tone[p].tail_blocks
-#endif
-                ))
+            if (p<trk_live && t->tail && t->p[P_DIST])
                 total += mc_tk[p]+MC_VW;
             continue;
         }
@@ -2875,7 +2748,7 @@ static __attribute__((noinline)) void mix_silent(int32_t *out, uint32_t n, uint3
     uint32_t k;
     for (k = 0; k < NPART; k++) {
         track_lfo_tick(&trk[k]);                        /* (the LFOs turn on: their pages, the next note's phase; */
-        drift_clk[k] += ENGINES[trk[k].engine] != &ENG_DRUM && trk[k].p[P_DRIFT] < 127;   /* DRIFT's clock as well) */
+        drift_clk[k] += trk[k].p[P_DRIFT] < 127;   /* DRIFT's clock as well) */
         if (ENGINES[trk[k].engine]->block)
             ENGINES[trk[k].engine]->block(&trk[k]);
         mp_seen[k] = 0;
@@ -2903,14 +2776,11 @@ static __attribute__((noinline)) void mix_block(int32_t *out, uint32_t n)   /* (
 #endif
     pfx_block(n, (perf_kill ? 0u : (perf_held | perf_latched) & PF_MIDI) | scene_pfx);
     events_block(n);
-    drum_delay_process(n);           /* deferred drum hits, before audio rendering */
+    note_delay_process(n);           /* deferred track note events, before audio rendering */
     if (song.playing)                                   /* (JIANT) the modulation sequences' clock (mod.c): the block's end on
                                                          * the transport's grid (through tempo changes, an external clock) */
         ms_clock = clk_pos == CLK_START ? ms_clock + n : clk_n * div_samples(2) + clk_pos + n;
     macro_master();                                     /* CLIP / PNCH with the matrix (mod.c) */
-#if !MASHINA_SYNTH_ONLY
-    dx_mot_block(n);                                    /* (0.5.1) DRUM-X X-MOD's LFO */
-#endif
     master_begin();
     duck_block();
     perf = perf_begin(n);                               /* the FX hold layer at work (perform.c) */

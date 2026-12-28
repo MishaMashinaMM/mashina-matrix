@@ -69,6 +69,57 @@ static void set_matrix(track_t *t,unsigned preset)
     t->p[P_ED_FLT]=0;
 }
 
+static void test_note_delay(void)
+{
+    track_t *t = &trk[0];
+    unsigned blocks = (timing_samples(20)+CTL-1)/CTL;
+    assert(blocks>3 && !note_delay_pending);
+    track_delay_ms[0]=20;
+    note_event(0,60,100);
+    render(1);
+    assert(!held(t,60) && note_delay_pending==1);
+    render(1);
+    /* The captured onset delay also delays an early Note Off, even if the
+       setting changes while the original note is waiting. */
+    track_delay_ms[0]=0;
+    note_event(0,60,0);
+    render(blocks-3);
+    assert(!held(t,60) && note_delay_pending==1);
+    render(1);
+    assert(held(t,60) && note_delay_pending==1);
+    render(1);
+    assert(held(t,60));
+    render(1);
+    assert(!held(t,60) && !note_delay_pending);
+    render(256);
+    track_delay_ms[0]=50;
+    note_event(0,61,100);
+    render(1);
+    assert(!held(t,61) && note_delay_pending==1);
+    trk_all_off(t);
+    note_event(0,61,0);
+    render((timing_samples(50)+CTL-1)/CTL+4);
+    assert(!held(t,61) && !note_delay_pending);
+    track_delay_ms[0]=0;
+    /* Transpose follows the original owner even when the setting changes,
+       and the sustain pedal applies to every pitched track. */
+    midi_transpose[0]=12;
+    note_event(0,60,100);
+    render(1);
+    assert(held(t,72));
+    midi_control(0,64,127);
+    midi_transpose[0]=0;
+    note_event(0,60,0);
+    render(2);
+    assert(held(t,72));
+    midi_control(0,64,0);
+    render(1);
+    assert(!held(t,72));
+    render(256);
+    puts("MATRIX MIDI transpose ownership and sustain pedal PASS");
+    puts("Track MIDI delay: shifted onset/early release, captured offset and all-off cancellation PASS");
+}
+
 /* Use the actual renderer with identical voice state and phase on each run.
  * This isolates the individual synthesis controls, independent of mix history. */
 typedef struct { uint64_t energy, hash; } probe_result;
@@ -125,7 +176,7 @@ static void test_performance(void)
         trk[k].p[P_E0]=k%3; trk[k].p[P_E1]=k==5?7:(k+1)%3;
         midi_rx[k]=(uint8_t)(16-k); midi_transpose[k]=(int8_t)(k-3);
         midi_fine[k]=(int8_t)(k*10-30); midi_fixed_vel[k]=99;
-        drum_track_delay[k]=12; midi_zone[k][0]=12; midi_zone[k][1]=84;
+        track_delay_ms[k]=12; midi_zone[k][0]=12; midi_zone[k][1]=84;
         midi_zone[k][2]=20; midi_zone[k][3]=120;
     }
     song.sel=5; song.octave=-3; midi_live_rx[0]=2;
@@ -169,6 +220,7 @@ static void test_performance(void)
     matrix_bank_crcs[6]=matrix_bank_sizes[6]=0;
     assert(mxp_capture(&again,"TEST LIVE"));
     assert(!memcmp(saved.b,again.b,MXP_BYTES));
+    for(unsigned k=0;k<NPART;++k) assert(track_delay_ms[k]==12);
     assert(!memcmp(cm_rows,cm,sizeof cm));
     mxp_slots slots={0};
     char name[MXP_NAME_LEN+1];
@@ -395,6 +447,7 @@ int main(int argc,char **argv)
     test_performance();
     test_sounds();
     test_matrix_randomization();
+    test_note_delay();
     assert(!render_half_available(&trk[0]) && !render_half_set(0,RATE_22K));
     assert(!render_half_set(0,RATE_11K));
     assert(voice_weight(&trk[0])==8);
