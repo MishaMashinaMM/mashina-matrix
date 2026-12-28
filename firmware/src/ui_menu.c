@@ -260,6 +260,27 @@ static int32_t menu_document(int32_t y, int draw)
     }
     /* Introduce MASHINA as a playable MIDI sound module, not a drum sequencer.
      * Short paragraphs wrap safely in the 240px scrollable ABOUT document. */
+#if MASHINA_MATRIX_READ_PROBE
+    {
+        char b[40],n[12];
+        y=menu_text("STORAGE PROBE (READ ONLY)",y+216,T_THEME,draw);
+        y=menu_text(matrix_probe_status(),y,T_TEXT,draw);
+        str_cpy(b,"JEDEC ",sizeof b);hex8(b+6,matrix_probe_result.jedec);
+        y=menu_text(b,y,T_TEXT,draw);
+        str_cpy(b,"CHECKED ",sizeof b);fmt_int(n,(int32_t)matrix_probe_result.checked);
+        str_cpy(b+str_len(b),n,12);str_cpy(b+str_len(b)," BYTES",8);
+        y=menu_text(b,y,T_TEXT,draw);
+        if(matrix_probe_result.status==MXQ_MATCH) {
+            y=menu_text(matrix_probe_result.plain_changed?"PLAIN WINDOW SET":"MAP ALREADY PLAIN",y,T_TEXT,draw);
+            const char *state=matrix_probe_result.store==MX_STORE_OK?"MXN1 VALID":
+                matrix_probe_result.store==MX_STORE_EMPTY?"NO COMMIT HEADER":
+                matrix_probe_result.store==MX_STORE_IO?"MXN1 READ ERROR":"NOT VALID MXN1";
+            y=menu_text(state,y,T_TEXT,draw);
+        }
+        y=menu_text("FACTORY BANKS ONLY. NO WRITES.",y,T_MID,draw);
+        y-=216-8;
+    }
+#endif
     y = menu_text("MATRIX - LIVE PERFORMANCE", y + 216, T_THEME, draw);
     y = menu_text("Dedicated six-track wavetable synthesizer with two-dimensional morphing. Each track uses the MATRIX engine.", y, T_TEXT, draw);
     y = menu_text("MIDI CONTROL", y + 12, T_THEME, draw);

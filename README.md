@@ -2,7 +2,7 @@
 
 M-VAVE FM1 custom firmware for a USB-expandable, two-dimensional morphing wavetable synth.
 
-**Development status: Stage 4C6 — single-copy candidate storage, complete native backup and portable archives, independent XY motion. Gated factory-bank-only preview.** All original MASHINA engines are retired from the active registry. Three compact factory matrices now bind at startup from the application image, enabling a future standalone sound preview without user-storage writes. Normal firmware storage/OTA and public packaging remain locked. The separate one-device preview artifact is available only if the target FWSC workflow completes its full link and installer audit; use MASHINA LOADER on previously tested old-chip hardware only. The inherited editor, pattern browser and incompatible MFB1 backup path are retired. Legacy FM6 and speech engines and preset/project-reference codecs are removed. Shared audio, MIDI and performance FX no longer depend on percussion behavior; obsolete percussion panels/helpers and the inherited blocked sector store still require cleanup.
+**Development status: Stage 4C7 — read-only physical storage probe, single-copy candidate storage, complete native backup and portable archives. Gated factory-bank-only preview.** All original MASHINA engines are retired from the active registry. Three compact factory matrices now bind at startup from the application image, enabling a future standalone sound preview without user-storage writes. Normal firmware storage/OTA and public packaging remain locked. The separate v0.3 one-device read-only probe preview artifact is available only if the target FWSC workflow completes its full link and installer audit; use MASHINA LOADER on previously tested old-chip hardware only. The inherited editor, pattern browser and incompatible MFB1 backup path are retired. Legacy FM6 and speech engines and preset/project-reference codecs are removed. Shared audio, MIDI and performance FX no longer depend on percussion behavior; obsolete percussion panels/helpers and the inherited blocked sector store still require cleanup.
 
 ## Concept
 
@@ -11,6 +11,10 @@ Precompute families of periodic waveforms generated using additive, FM and forma
 **Storage policy:** Export a complete MXB backup before loading new data. Imports may overwrite or destroy existing user data; MATRIX does not keep an automatic recovery copy. Never disconnect power or USB during an import or save. This policy applies when physical storage is enabled.
 
 USB is a **load/backup medium, not a real-time playback dependency**. The intended performance workflow is to load an active set into validated internal storage, disconnect the stick, then connect the FM1 as a USB audio/MIDI device to SUM1.
+
+## Read-only storage probe preview
+
+The v0.3 preview checks the installed app descriptor, NOR JEDEC ID and sampled raw/XIP equality before audio starts. See [hardware test steps](docs/MATRIX-PROBE.md). No user storage is written or loaded; factory banks and volatile saves remain.
 
 ## Implemented
 

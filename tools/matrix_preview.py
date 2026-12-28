@@ -21,8 +21,8 @@ import matrix_layout
 
 LOADER_REF = "a62e64c89900ccaf4d232723caae16bb0857c374"
 PRODUCT = "FM-1_950"
-VERSION = "v0.2-preview"
-FILENAME = "MASHINA-MATRIX-v0.2-preview.fwsc"
+VERSION = "v0.3-probe"
+FILENAME = "MASHINA-MATRIX-v0.3-probe.fwsc"
 APP_FIRST, APP_END, CAPACITY = 0x4000, 0x93000, 0x100000
 
 def audit_install(loader, package, flash_image, work):
@@ -92,15 +92,17 @@ def main():
     if dest.exists():
         shutil.rmtree(dest)
     (build.OUT/"matrix-layout-report.txt").unlink(missing_ok=True)
-    img=matrix_link.link_checked(PRODUCT, VERSION)
+    img=matrix_link.link_checked(PRODUCT, VERSION, probe=True)
     for rel, sha in build.SDK_SHA256.items():
         if hashlib.sha256(pkg.sdk_file(rel)).hexdigest()!=sha:
             raise SystemExit("SDK integrity mismatch: "+rel)
     ota=build.build_loader()
-    flash=pkg.flash_image(img, pkg.KEY)  # no inherited layout marker or resource
+    # Private probe tag identifies THIS app-only package, not storage ownership.
+    tag=matrix_layout.probe_tag()
+    flash=pkg.flash_image(img, pkg.KEY, layout_tag=tag)
     # Decode the exact packaged bytes, including real SDK config, and verify
     # the proposed layout. This does not activate that layout in the preview.
-    layout=matrix_layout.report(flash,img,(build.OUT/"felucca.symbols.txt").read_text(),pkg.KEY)
+    layout=matrix_layout.report(flash,img,(build.OUT/"felucca.symbols.txt").read_text(),pkg.KEY,expected_tag=tag)
     (build.OUT/"matrix-layout-report.txt").write_text(layout)
     print(layout)
     raw=pkg.ufw(flash, ota, PRODUCT)
@@ -130,6 +132,9 @@ def main():
         "Cancel if the loader reports incompatibility or fails BACKUP MATCH OK.\n"
         "MATRIX has three read-only 2x2 banks, six sounds, six tracks, dual XY motion and RAM-only saves.\n"
         "No USB bank import, permanent storage, restore-last or built-in update entry.\n"
+        "Read-only probe runs before audio on clean boot. Hold HOME; SELECT to SYSTEM page with ABOUT; turn knob 3 clockwise, OCT+; SELECT scroll to STORAGE PROBE.\n"
+        "Photograph JEDEC, RAW/XIP state, checked bytes, window status and MXN1 status.\n"
+        "A reported match is diagnostic only; it does not authorize writes or load resident banks.\n"
         "Both chip write sets were checked in host simulation; only old-chip FM1 has prior\n"
         "physical installer verification. MATRIX sound/boot/USB hardware still untested.\n")
     shutil.copytree(build.SRC/"LICENSES",dest/"LICENSES")

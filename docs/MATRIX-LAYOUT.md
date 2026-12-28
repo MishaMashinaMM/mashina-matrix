@@ -88,6 +88,10 @@ protected physical regions have exactly the same exclusion policy.
   can the read-only preview be promoted. Its CANDIDATE-LAYOUT.txt report
   is evidence, never a storage-enabled install manifest.
 
+## Read-only hardware verification
+
+Stage 4C7 adds the [v0.3 probe preview](MATRIX-PROBE.md). Offline package proof and the in-device sampled raw/XIP diagnostic are distinct; neither confers storage ownership or authorizes writes.
+
 ## Before enabling physical storage
 
 Need installed-device identity and ownership, explicit clean-init path

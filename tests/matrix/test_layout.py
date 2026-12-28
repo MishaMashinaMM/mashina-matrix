@@ -40,6 +40,8 @@ class LayoutTest(unittest.TestCase):
             layout.directory(self.flash,b"wrong",pkg.KEY)
         with self.assertRaises(ValueError):
             layout.directory(self.flash,self.image,0)
+        with self.assertRaises(ValueError):
+            layout.directory(self.flash,self.image,pkg.KEY,expected_tag=layout.probe_tag())
     def test_semantic_layout(self):
         for index,row in (
             (3,pkg.entry(0xffff,0x94000,0x55000,0x12,0x80,0,"VM")),

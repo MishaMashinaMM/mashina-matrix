@@ -35,6 +35,7 @@ for z in (12,16,24):
 PY
 args=(-std=gnu11 -fsyntax-only -ffreestanding -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -Wno-pointer-to-int-cast -Wno-int-to-pointer-cast -Wno-attributes -Ifirmware/hal -Ifirmware/src -I"$tmp" firmware/src/felucca.c)
 "${CC:-cc}" "${args[@]}"
+"${CC:-cc}" -DMASHINA_MATRIX_READ_PROBE=1 "${args[@]}"
 # Negative tests: every inherited storage mode must fail at preprocessing,
 # including otherwise read-only preset browsing and standalone old backup flags.
 gates=(FELUCCA_FLASH FELUCCA_OTA MASHINA_USB_BACKUP FELUCCA_LIB32
@@ -42,7 +43,7 @@ gates=(FELUCCA_FLASH FELUCCA_OTA MASHINA_USB_BACKUP FELUCCA_LIB32
        FELUCCA_PROJECT_REFS_WRITE FELUCCA_PROJECT_REFS_FORMAT FELUCCA_CLEAN_INSTALL_LAYOUT
        FELUCCA_PUBLIC_LAYOUT FELUCCA_INITIALIZED_UPDATE MASHINA_FLAT_PROJECTS)
 for gate in "${gates[@]}"; do
-    if "${CC:-cc}" -E -ffreestanding -Ifirmware/hal -Ifirmware/src -I"$tmp"         -D"$gate=1" firmware/src/felucca.c >/dev/null 2>"$tmp/blocked.log"; then
+    if "${CC:-cc}" -E -ffreestanding -Ifirmware/hal -Ifirmware/src -I"$tmp"         -DMASHINA_MATRIX_READ_PROBE=1 -D"$gate=1" firmware/src/felucca.c >/dev/null 2>"$tmp/blocked.log"; then
         echo "Unsafe inherited mode compiled: $gate" >&2
         exit 1
     fi

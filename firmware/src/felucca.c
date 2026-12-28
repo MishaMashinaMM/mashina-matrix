@@ -6,6 +6,9 @@
 /* ---------------------------------------------------- build options --- */
 /* build.py: FELUCCA_<NAME>=0 / 1 in the environment overrides these. Elsewhere: FELUCCA_ICONS (icons.c, the parameter icons; on by default),
  * FELUCCA_OTA_RAMONLY (ota.c). */
+#ifndef MASHINA_MATRIX_READ_PROBE
+#define MASHINA_MATRIX_READ_PROBE 0
+#endif
 #ifndef FELUCCA_FLASH
 #define FELUCCA_FLASH 0          /* MATRIX has no verified target storage layout yet */
 #endif
@@ -190,6 +193,9 @@
 #include "matrix/matrix_backup.c"
 #include "matrix/matrix_persist.c"
 #include "matrix/matrix_layout_runtime.c"
+#if MASHINA_MATRIX_READ_PROBE
+#include "matrix/matrix_probe_runtime.c"
+#endif
 #include "audio.c"
 
 /* -------------------------------------------------------------- UI --- */

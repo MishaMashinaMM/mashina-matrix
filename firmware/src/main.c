@@ -282,6 +282,17 @@ static void fm1_main(void)
     fm1_input_init();
     fm1_adc_init();
     panel_init();
+#if MASHINA_MATRIX_READ_PROBE
+    /* Run only during a clean boot, not a recovery boot or after a hang.
+     * No audio/USB timer or core 1 has been started. Finish LCD DMA first. */
+    if(!bootguard.failed && !(fm1_boot.p3_rst&4u) &&
+       !(fm1_crash.magic==FM1_CRASH_MAGIC && fm1_crash.count!=crash_seen)) {
+        lcd_sync();
+        felucca_dbg.stage=0xE4u;
+        matrix_probe_boot();
+        felucca_dbg.stage=0;
+    }
+#endif
     /* Verify the immutable embedded banks before any audio access. A failed
      * bind leaves all slots empty and the oscillator silent. */
     if (!matrix_bind_factory()) {

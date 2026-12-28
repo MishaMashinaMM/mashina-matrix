@@ -247,6 +247,10 @@ def build_app(matrix_link=False):
         v = os.environ.get(flag)    # unset: the default in firmware/src/felucca.c
         if v in ("0", "1"):
             flags.append(f"-D{flag}={v}")
+    if os.environ.get("MASHINA_MATRIX_READ_PROBE","0")!="0":
+        if not matrix_link or os.environ["MASHINA_MATRIX_READ_PROBE"]!="1":
+            raise SystemExit("Read-only MATRIX probe requires the gated target link")
+        flags.append("-DMASHINA_MATRIX_READ_PROBE=1")
     v = os.environ.get("FELUCCA_USB_LAYOUT")   # firmware/src/usb.c: how the USB composite presents itself (#67), 0..3
     if v in ("0", "1", "2", "3"):
         flags.append(f"-DFELUCCA_USB_LAYOUT={v}")

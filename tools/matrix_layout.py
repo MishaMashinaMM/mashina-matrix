@@ -29,7 +29,13 @@ def entry(data, at):
     require(pkg.crc16(row[2:])==crc,"directory row CRC")
     return name.split(b"\0",1)[0],off,size,flags,dcrc,index
 
-def directory(flash, image, key):
+def probe_tag():
+    src=(ROOT/"firmware/src/matrix/matrix_probe.h").read_text()
+    tag=re.search(r'^#define MXQ_TAG "([^"]+)"$',src,re.M)[1].encode("ascii")
+    require(len(tag)<32,"probe tag length")
+    return tag.ljust(32,b"\0")
+
+def directory(flash, image, key, expected_tag=None):
     c=constants()
     # Decode the actual package, not merely the Python source literals.
     require(len(flash)==c["VM_BEGIN"],"app-only package length changed")
@@ -54,6 +60,8 @@ def directory(flash, image, key):
             0x120<=head[2]<=len(app)-64,"app header bounds")
     end=head[2]
     require(pkg.crc16(app[32:end])==head[4],"app area CRC")
+    if expected_tag is not None:
+        require(len(expected_tag)==32 and app[224:256]==expected_tag,"preview tag mismatch")
     binary,tool,vm,prct,btif,usr=(entry(app,o) for o in range(32,224,32))
     require(binary[:4]==(b"app.bin",0x120,pkg.APP_SLOT,0x82) and
             tool[0]==b"cfg_tool.bin" and tool[1]==binary[1]+binary[2] and
@@ -108,8 +116,8 @@ def link_evidence(image,syms):
     require(0x01C20000-ram_end>=8192,"remaining RAM headroom below 8 KiB")
     return meta,header,per_node,slots,workspace,0x01C20000-ram_end
 
-def report(flash,image,syms,key):
-    vm,size,cfg_end=directory(flash,image,key)
+def report(flash,image,syms,key,expected_tag=None):
+    vm,size,cfg_end=directory(flash,image,key,expected_tag)
     meta,header,node,slots,workspace,spare=link_evidence(image,syms)
     c=constants()
     lo,hi=c["BEGIN"],c["END"]
