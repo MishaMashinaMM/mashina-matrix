@@ -1,8 +1,8 @@
 # MATRIX development state
 
 ## Verified checkpoint
-- Branch: main. Stage 4B6A (this checkpoint). Previous Stage 4B5 commit `abdbe9af67a84213f2f28e5446430179b63205fc`: CI passed (user confirmed).
-- Stage 4B6A all four native suites passed: oscillator/spectral, 255 interrupted NOR/FAT32 transactions, integrated DSP/MXP1/MXS1/MIDI variation, delayed note-on/early release/panic cancellation, transpose ownership and sustain, optimized link audit, full unity syntax with 14 negative storage gates. CI pending this commit. No target link, flash-size measurement, audio timing or SUM1 hardware test yet.
+- Branch: main. Stage 4C0 (this checkpoint): first genuine target-link candidate. Prior 4B6A commit `d325a2e29cb1f3abad19c0d36c9b3c606d9e393c`: all four local suites passed.
+- 4C0 integrated and full unity syntax/gate tests passed, including all four factory sounds rendered from the exact three embedded startup banks. MMIO audit clean; inherited package entry points still reject. New target CI pending; no local JieLi compiler, SDK, real link/map, package or hardware test yet.
 - MXP1 1000-byte performances (four RAM slots); MXS1 116-byte individual sounds (32 RAM slots), both CRC + bank identity checked. User slots support save/load/rename/clear, preserve track mix/routing/ARP on sound recall, reject wrong banks before applying, and replace inherited UPB1 plus FM6/drum sidecars. No flash/USB persistence or restore-last.
 
 ## Implemented and settled
@@ -12,6 +12,7 @@
 - Removed inherited WebMIDI editor, GEN, PHRASES browser, factory pattern data and MFB1 backup adapter/modal. Retained device-mode MIDI/UAC, bootloader-entry command and generic USB host/FAT helpers. All inherited storage flags are explicitly rejected; MATRIX-specific physical backup is still pending.
 - Removed FM6 and speech-engine source/helpers, their UI/name modes, generated patch/lyric data and retired preset/project-reference codecs and factory catalogs; original licenses retained. Offline MATRIX FM/formant bank generation remains. FULL-only governor no longer reserves reduced-rate or FM6 operator discounts; cost and limits unchanged for MATRIX. MIDI variation/reset (CC85/86/87 on ch13–15) uses only MIX, CUT, RES, A/B X/Y and DIST; never bank, detune, interval or other controls.
 - Stage 4B6A removed percussion-specific note mapping/chokes/retrigger, filter stereo sides, mixer sends/contour/motion, core scheduling group, MIDI special cases and punch-in drum fills. Kept the 0–50 ms track note delay (now `track_delay_ms`) with captured Note Off offset, queue cancellation and unchanged MXP1 bytes. All six tracks use melodic note ownership, pitch bend, sustain and transpose. Drum-specific UI and inactive sequencer paths are still present, not reachable by MATRIX engine selection.
+- First target preview: three generated 2x2 MTR1 matrices (ADDITIVE, FM, FORMANT, 18,480 bytes total) are const data in the ordinary app image; validated and bound before audio, no new physical partitions or writes. Slots 4–8 empty, sounds/projects RAM-only. Dedicated `tools/matrix_link.py` and `.github/workflows/matrix-target.yml` produce real linker evidence only; no OTA loader/FWSC, no package publishing.
 - EDIT pages BANKS, XY MORPH (dual grids), TUNE MOD, FILTER, VOICE, VOICE 2. FULL-only render pending FM1 timing; host test's 12 voices are not measured target polyphony. Startup and USB product label MATRIX; existing VID/PID retained until package identity validated.
 
 ## Relevant source map
@@ -24,9 +25,10 @@
 - Tests: `tests/matrix/run.sh`, `run_storage.sh`, `run_engine.sh`, `run_syntax.sh` (full C unity syntax only, test-only font/icon data); workflow `.github/workflows/matrix-native.yml`. See BUILDING.md.
 
 ## Next coherent phases
-1. MXP1 performance and MXS1 sound save/recall complete at source/native-codec level; inherited editor and pattern browser removed. Next remove percussion patch/engine panels and remaining legacy sequencing/percussion state and source, including the transitional `drum_track()` helper; then retire blocked inherited sector-object storage and make target-independent settings explicit. Validate actual target recall and transitions. Full device settings backup remains separate. No FUN*/MPR/UPB1/MFB1 migrations.
-2. Establish independent flash layout using real JieLi target link/map, chip/region limits, storage capacity and safety gates. No guessed addresses.
-3. Bind resident data and integrate safe physical USB import/export, full performance backup/restore and quiesced host-to-device transition. Test failure/recovery before enabling writes. Prepare a clearly scoped first hardware test image only after the target safety gates are met.
-4. On real FM1 hardware verify standalone sound, MIDI, performance, boot/storage, USB audio/SUM1 and chip variants; measure actual polyphony and capacity. Then proceed to installer/library/emulator/release.
+1. Prioritize the real JieLi link audit, including XIP/RAM/POOL/call reach and exact embedded bank bytes. Fix any measured link blockers before packaging; establish safe old/new-chip app/update boundaries and independent storage layout. First test is a minimal read-only factory-bank preview, not full persistence.
+2. MXP1 performance and MXS1 sound save/recall complete at source/native-codec level; inherited editor and pattern browser removed. Next remove percussion patch/engine panels and remaining legacy sequencing/percussion state and source, including the transitional `drum_track()` helper; then retire blocked inherited sector-object storage and make target-independent settings explicit. Validate actual target recall and transitions. Full device settings backup remains separate. No FUN*/MPR/UPB1/MFB1 migrations.
+3. Establish independent flash layout using real JieLi target link/map, chip/region limits, storage capacity and safety gates. No guessed addresses.
+4. Bind resident data and integrate safe physical USB import/export, full performance backup/restore and quiesced host-to-device transition. Test failure/recovery before enabling writes. Prepare a clearly scoped first hardware test image only after the target safety gates are met.
+5. On real FM1 hardware verify standalone sound, MIDI, performance, boot/storage, USB audio/SUM1 and chip variants; measure actual polyphony and capacity. Then proceed to installer/library/emulator/release.
 
 Design detail: docs/MATRIX-ARCHITECTURE.md, docs/MATRIX-ENGINE.md, docs/MATRIX-STORAGE.md, docs/MATRIX-WORKFLOW.md. Keep DEV_STATE.md compact and current.

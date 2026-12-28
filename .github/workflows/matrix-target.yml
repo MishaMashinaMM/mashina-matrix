@@ -1,0 +1,49 @@
+name: MATRIX target link audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'firmware/**'
+      - 'tools/**'
+      - '.github/workflows/matrix-target.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  target-link:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install real UI asset build dependencies
+        run: python -m pip install Pillow fonttools
+      - uses: actions/cache@v4
+        with:
+          path: ~/.jieli
+          key: matrix-jieli-pi32v2-linux-toolchain-v1
+      - name: Prepare official JieLi compiler
+        run: |
+          if [ ! -x "$HOME/.jieli/toolchain/pi32v2/bin/clang" ]; then
+            bash tools/get_toolchain.sh
+          fi
+          if ldd "$HOME/.jieli/toolchain/pi32v2/bin/clang" | grep -q 'libtinfo.so.5 => not found'; then
+            sudo apt-get update
+            sudo apt-get install -y libtinfo5
+          fi
+          echo "JIELI_TOOLCHAIN=$HOME/.jieli/toolchain" >> "$GITHUB_ENV"
+      - name: Link the read-only-bank MATRIX application
+        run: python tools/matrix_link.py
+      - name: Upload link evidence only (never a firmware image)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: matrix-target-link-audit
+          path: |
+            build/matrix-link-report.txt
+            build/felucca.map
+            build/felucca.symbols.txt
+            build/felucca.dis
+          if-no-files-found: warn

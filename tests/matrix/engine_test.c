@@ -371,6 +371,32 @@ static void test_matrix_randomization(void)
 int main(int argc,char **argv)
 {
     assert(argc==4);
+    /* Test the exact generated app banks in a fresh process, without opening a
+       USB file or touching NOR. Keep the parent clean for the resident test. */
+    pid_t child=fork();
+    assert(child>=0);
+    if (!child) {
+        assert(matrix_bind_factory());
+        assert(!matrix_bind_factory());
+        for(unsigned k=0;k<3;++k) {
+            assert(matrix_get_bank(k)->payload && matrix_bank_sizes[k]==6160);
+        }
+        for(unsigned k=3;k<MATRIX_BANK_SLOTS;++k)
+            assert(!matrix_get_bank(k)->payload && !matrix_bank_sizes[k]);
+        host_tracks_init();
+        song.g[G_ROUTE]=2;
+        for(unsigned k=0;k<NELEM(MATRIX_PRESETS);++k) {
+            set_matrix(&trk[0],k);
+            note_event(0,60,100);
+            assert(render(80)>0);
+            note_event(0,60,0);
+            render(256);
+        }
+        _exit(0);
+    }
+    int status;
+    assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
+    puts("Embedded MTR1 factory banks: startup bind, three immutable slots, four sounds PASS");
     matrix_blob files[3];
     uint8_t *bytes[3];
     for(unsigned i=0;i<3;++i) {

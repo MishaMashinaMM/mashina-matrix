@@ -98,7 +98,7 @@ def tc_all(*cmds):
         return list(ex.map(lambda c: tc(*c), cmds))
 
 
-def generate():
+def generate(matrix_link=False):
     """generated headers (UI fonts, icons, keycaps, palettes, line art shapes, tables, samples)"""
     GEN.mkdir(parents=True, exist_ok=True)
     # ATMOS branch: retrieve pinned OFL font before rasterizing.
@@ -112,9 +112,10 @@ def generate():
             [tools / "gen_aa_keycaps.py", GEN / "ui_keycaps.h"],
             [tools / "gen_ui_palettes.py", GEN / "ui_palettes.h"],
             [tools / "gen_ui_shapes.py", GEN / "ui_shapes.h"],
-            [tools / "gen_tables.py", GEN / "felucca_tables.h"],
-            [tools / "gen_drum_maps.py", FW / "src" / "gen_tables.c", FW / "src" / "song_dice.c", GEN / "gen_drum_maps.h",
-             GEN / "dice_bars.h", GEN / "gen_bass.h"]]   # (0.9.7)
+            [tools / "gen_tables.py", GEN / "felucca_tables.h"]]
+    if not matrix_link:
+        cmds.append([tools / "gen_drum_maps.py", FW / "src" / "gen_tables.c", FW / "src" / "song_dice.c", GEN / "gen_drum_maps.h",
+                     GEN / "dice_bars.h", GEN / "gen_bass.h"])
     procs = [subprocess.Popen([sys.executable, *map(str, c)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True) for c in cmds]
     failed = []
@@ -234,7 +235,7 @@ def audio_sections(ir, reach):
     return ir, nf, nc
 
 
-def build_app():
+def build_app(matrix_link=False):
     flags = [*CFLAGS, "-Ifirmware/hal", "-Ifirmware/src", "-Ibuild/gen"]
     for flag in ("FELUCCA_FLASH", "FELUCCA_OTA", "FELUCCA_OTA_DRYRUN", "FELUCCA_OTA_RAMONLY", "FELUCCA_CDC",
                  "FELUCCA_UART", "FELUCCA_UAC", "FELUCCA_UAC_TONE", "FELUCCA_UAC_48K", "FELUCCA_ICONS", "FELUCCA_SLICE",
@@ -286,18 +287,27 @@ def build_app():
     # Discard unreachable functions and data before enforcing the FM1 XIP slot.
     # crt0 and RAM code roots are explicitly KEEP'd by app.ld; test the
     # resulting image with host and WebAssembly suites before physical flash.
-    tc("pi32v2/bin/ld", "--gc-sections", "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
+    map_args = ["-Map", OUT / "felucca.map"] if matrix_link else []
+    tc("pi32v2/bin/ld", "--gc-sections", *map_args, "-T", FW / "app.ld", OUT / "crt0.o", OUT / "fm1_vec.o", OUT / "fm1_isr.o",
        OUT / "felucca.o", "-o", elf)
     for sect in ("text.bin", "data.bin", "ramtext.bin", "c1text.bin", "hottext.bin"):
         (OUT / sect).unlink(missing_ok=True)
-    *_, syms, dis, rt = tc_all(("common/bin/objcopy", "-O", "binary", "-j", ".text", elf, OUT / "text.bin"),
-                               ("common/bin/objcopy", "-O", "binary", "-j", ".data", elf, OUT / "data.bin"),
-                               ("common/bin/objcopy", "-O", "binary", "-j", ".ram_text", elf, OUT / "ramtext.bin"),
-                               ("common/bin/objcopy", "-O", "binary", "-j", ".c1_text", elf, OUT / "c1text.bin"),
-                               ("common/bin/objcopy", "-O", "binary", "-j", ".hot_text", elf, OUT / "hottext.bin"),
-                               ("common/bin/objdump", "-t", elf),
-                               ("common/bin/objdump", "-d", elf),
-                               ("common/bin/objdump", "-d", "-j", ".ram_text", elf))
+    # Read-only builds can legitimately have no .ram_text (no flash driver).
+    # Extract only sections present in the linked ELF, without synthetic code.
+    headings = tc("common/bin/objdump", "-h", elf)
+    sections = set(re.findall(r"^\s*\d+\s+(\.\S+)\s+[0-9a-fA-F]+", headings, re.M))
+    if ".text" not in sections:
+        raise SystemExit("build: missing linked .text")
+    bins = {".text": "text.bin", ".data": "data.bin", ".ram_text": "ramtext.bin",
+            ".c1_text": "c1text.bin", ".hot_text": "hottext.bin"}
+    commands = [("common/bin/objcopy", "-O", "binary", "-j", sec, elf, OUT / name)
+                for sec, name in bins.items() if sec in sections]
+    commands += [("common/bin/objdump", "-t", elf), ("common/bin/objdump", "-d", elf)]
+    if ".ram_text" in sections:
+        *_, syms, dis, rt = tc_all(*commands, ("common/bin/objdump", "-d", "-j", ".ram_text", elf))
+    else:
+        *_, syms, dis = tc_all(*commands)
+        rt = ""
     (OUT / "felucca.dis").write_text(dis)
     (OUT / "felucca.symbols.txt").write_text(syms)
     # Largest linked objects/functions, rather than source-file size estimates.

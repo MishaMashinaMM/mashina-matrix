@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""Real JieLi application link and audit only. Never builds an OTA loader or FWSC."""
+import os
+import re
+import subprocess
+import sys
+import build
+from matrix_generate import generate
+
+# Do not invoke the inherited packager's main(), even on a successful link.
+def main():
+    if len(sys.argv) != 1:
+        raise SystemExit("matrix_link.py takes no arguments and never packages firmware.")
+    # A link report must always represent the same safe preview configuration.
+    # Refuse overrides rather than quietly masking a requested unsafe mode.
+    for key in (
+        "FELUCCA_FLASH", "FELUCCA_OTA", "FELUCCA_OTA_DRYRUN", "FELUCCA_OTA_RAMONLY",
+        "FELUCCA_FLASH_DIAG", "FELUCCA_LIB32", "FELUCCA_LIB32_WRITE", "FELUCCA_LIB96",
+        "FELUCCA_PROJECT_REFS", "FELUCCA_PROJECT_REFS_WRITE", "FELUCCA_PROJECT_REFS_FORMAT",
+        "FELUCCA_CLEAN_INSTALL_LAYOUT", "FELUCCA_INITIALIZED_UPDATE", "FELUCCA_PUBLIC_LAYOUT",
+        "MASHINA_BLE_EXPERIMENT", "MASHINA_FLAT_PROJECTS", "MASHINA_USB_BACKUP",
+        "MASHINA_CLEAN_PREVIEW",
+    ):
+        if os.environ.get(key, "0") != "0":
+            raise SystemExit(f"Unsafe option for MATRIX link-only preview: {key}")
+        os.environ[key] = "0"
+    os.environ["FELUCCA_NO_SEQUENCER"] = "1"
+    build.PRODUCT = "MATRIX-DEV"
+    build.VERSION = "v0.1-link"
+    build.OUT.mkdir(parents=True, exist_ok=True)
+    build.GEN.mkdir(parents=True, exist_ok=True)
+    # No compiler/SDK download from this script. The workflow prepares the
+    # official toolchain and records the actual compiler version.
+    build.toolchain()
+    print(build.tc("cc", "--version"))
+    subprocess.run([sys.executable, build.SRC / "tools" / "matrix_factory.py",
+                    build.GEN / "matrix_factory.h"], check=True)
+    build.generate(matrix_link=True)
+    img, syms, dis, rt = build.build_app(matrix_link=True)
+    errors, notes = build.check(img, syms, dis, rt)
+    errors.extend(build.mmio_check())
+    # Verify the three compiled MTR1 byte arrays are exactly the generated
+    # banks, located inside the application image rather than writable RAM.
+    for bank in ("additive", "fm", "formant"):
+        name = "matrix_factory_" + bank
+        match = re.search(r"^([0-9a-fA-F]+)\s+.*?\s+\.text\s+([0-9a-fA-F]+)\s+"
+                          + name + r"$", syms, re.M)
+        expected = generate(bank, 2, 2)
+        if not match:
+            errors.append("Missing XIP factory bank: " + name)
+            continue
+        address, size = (int(v, 16) for v in match.groups())
+        offset = address - build.APP_XIP
+        if size != len(expected) or offset < 0 or offset + size > len(img) or img[offset:offset+size] != expected:
+            errors.append("Linked bank bytes or bounds mismatch: " + name)
+        else:
+            notes.append(f"{name}: {size} validated XIP bytes at {address:#x}")
+    report = ["MATRIX target link audit ONLY — NOT INSTALLABLE.",
+              "No OTA loader, FWSC, flash storage or physical-layout validation.",
+              *("OK: " + n for n in notes), *("FAIL: " + e for e in errors)]
+    (build.OUT / "matrix-link-report.txt").write_text("\n".join(report) + "\n")
+    print("\n".join(report))
+    if errors:
+        raise SystemExit("MATRIX target link audit failed")
+    return 0
+
+if __name__ == "__main__":
+    sys.exit(main())

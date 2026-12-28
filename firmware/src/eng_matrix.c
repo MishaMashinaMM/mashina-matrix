@@ -40,6 +40,21 @@ static int matrix_bind_banks(const matrix_blob *blobs, unsigned count)
     return 1;
 }
 
+/* First target preview: resident banks live in the ordinary application
+ * image, not any guessed flash sector. Bind before audio/USB startup. */
+#if defined(MATRIX_FREESTANDING) || defined(MASHINA_MATRIX_FACTORY_PREVIEW)
+#include "matrix_factory.h"
+static int matrix_bind_factory(void)
+{
+    const matrix_blob blobs[] = {
+        {matrix_factory_additive, sizeof matrix_factory_additive},
+        {matrix_factory_fm, sizeof matrix_factory_fm},
+        {matrix_factory_formant, sizeof matrix_factory_formant}
+    };
+    return matrix_bind_banks(blobs, sizeof blobs / sizeof blobs[0]);
+}
+#endif
+
 /* Mount verified resident bytes at a startup/quiesced lifetime boundary.
  * No file handle, USB pointer or mutable storage is retained by the DSP. */
 static int matrix_bind_resident(const mx_storage *store)

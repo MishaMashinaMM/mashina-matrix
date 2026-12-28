@@ -20,3 +20,27 @@ python3 tools/matrix_generate.py formant build/matrix/VOICE.MTX
 ```
 
 No firmware packaging is allowed at this stage: `build.sh` and `tools/build.py` deliberately reject it. The upstream toolchain instructions are [historical reference](docs/MASHINA-V1.1-BASELINE-BUILDING.md); do not use them to install anything from this repository. An unchanged inherited application would not be MATRIX firmware.
+
+
+## Stage 4C0: real application link audit (not a flashable build)
+
+The first target candidate embeds three generated 2x2 MTR1 matrices in
+the ordinary application image. Boot validates and binds these before
+starting audio. No additional flash region is used; all inherited storage
+and OTA switches remain disabled. The four RAM performances and 32 RAM
+sounds are volatile.
+
+On Linux x86-64 with the official JieLi tools and Pillow/fontTools:
+
+```sh
+export JIELI_TOOLCHAIN="$HOME/.jieli/toolchain"
+python3 tools/matrix_link.py
+```
+
+The new **MATRIX target link audit** Actions workflow prepares the compiler
+and the actual UI assets, links the app and checks the original XIP, RAM,
+pool, stack/call reach, MMIO rules and exact embedded bank bytes. It
+uploads the map, symbol table, disassembly and audit report only. The
+temporary linked application is not a permitted device image. This path
+does not build the OTA loader, run the inherited packager or produce a
+FWSC. A passing target link is necessary, not sufficient, for flashing.
