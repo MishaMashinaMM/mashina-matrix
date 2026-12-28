@@ -1,0 +1,53 @@
+# MASHINA MATRIX: development architecture
+
+## Foundation decision
+
+Start from the melodic MASHINA v1.1 source rather than DRUMS, SEQUENCER or HYBRID. Its track/voice topology, MIDI splits, ADSR, effects, CC macros, USB audio and FULL/22K/11K rate management are the desired live instrument foundation. The current SAMPLER is a useful reference for verified flash storage, USB FAT32 imports and complete performance backups. MATRIX must not write to those firmware-specific partitions based on analogy alone.
+
+The source import is deliberately limited to firmware, build tooling, assets, factory reference data and license notices. Historic build workflow publication, released binaries, website and the old test suite are not copied as active MATRIX infrastructure.
+
+## Oscillator stages
+
+The host-testable core is in firmware/src/matrix. For a note, prepare each oscillator's block with its own immutable validated matrix, X/Y and Q0.32 phase increment. A block caches the four adjacent frame pointers and interpolation fractions. The audio path reads four phase-interpolated samples and bilinearly blends them. Each oscillator has a private phase accumulator. A dual oscillator voice crossfades with Q15 gain, avoiding rendering the muted oscillator while preserving its phase. No heap, floating point, I/O, file lookup or CRC occurs in tick/render.
+
+The generator computes periodic spectra offline and limits retained harmonics per pitch band. This is a timbre oscillator, not a complete reproduction of an FM algorithm, speech or physical model. Pitch-band selection is on the actual phase increment; integration must verify the effective render rate. Abrupt pitch-band changes and control-block coordinate changes are not yet smoothed. Linear interpolation has residual imaging/aliasing, so native spectrum checks do not establish target audio quality. Phase alignment and transition behavior need listening/FFT checks at integration.
+
+## MTR1 (.MTX) experimental format
+
+Header, little endian:
+
+| Offset | Type | Meaning |
+|---:|---|---|
+| 0 | 4 bytes | ASCII MTR1 |
+| 4 | u8 | width: 2..8 |
+| 5 | u8 | height: 2..8 |
+| 6 | u8 | log2(cycle length): 7 |
+| 7 | u8 | pitch bands: 6 |
+| 8 | u32 | payload byte count |
+| 12 | u32 | IEEE CRC32 of header bytes 0..11 followed by payload |
+
+Payload consists of signed little-endian PCM16 cycles, indexed by band, row (Y), column (X), then 128 samples. Each cycle has no duplicated final sample; playback wraps. Band harmonic limits: 32, 16, 8, 4, 2, 1. The generator shares a global normalization factor across all frames and bands; it removes DC by synthesizing from nonzero harmonics. The reader checks dimensions, exact size and CRC; it does not prove that arbitrary third-party samples satisfy the spectral contract. Arbitrary wave data requires a generator/converter with validation.
+
+Storage cost including header:
+
+| Grid | Bytes per bank |
+|---|---:|
+| 2x2 | 6,160 |
+| 4x4 | 24,592 |
+| 8x8 | 98,320 |
+
+A group of four 4x4 banks requires 98,368 bytes before directory, alignment or backup overhead. This is a planning budget, not a validated FM1 partition. Original estimates of 256 points without pitch-band copies are not the implementation format; smaller bandlimited 128-point tables leave more room for multiple banks.
+
+## Next hardware integration
+
+- Choose MATRIX-only parameter and engine IDs, and guard against interpreting unrelated MASHINA presets or project records. Use a clean install with protected boot/flash ranges. Keep old/new chip support.
+- Load a verified set into owned flash or bounded RAM/cache, then explicitly leave USB host mode and resume USB device audio to SUM1. No USB file reads on the render path. Keep bank bytes immutable while any voice or secondary-core job reads them.
+- Use per-voice independent phases, dual matrix selection + X/Y, detune and interval, existing envelopes, filter, LFO, mix/FX; add smoothed control updates and map CPU cost to proper voice limits. Benchmark single vs dual oscillator/polyphony and FULL/22K/11K.
+- Design a complete named performance backup (bank data, presets, all tracks/projects, CC/MIDI and globals), with validation before changing live state and write verification. Save and load via USB; follow existing user backup policy.
+- Test old and new flash maps without erasing or disabling safeguards. Test USB transitions, analog and USB audio, TRS/BT MIDI and SUM1 on real FM1. No firmware release before those tests and separate identity/package checks.
+
+## Stage 1 verification
+
+Native tests compile under C11 with strict compiler warnings and UBSan. They check header/data integrity, exact size, dimension limits, interpolation at grid corners and cell centers, oscillator phase and repeat period, independent oscillators, dual mixing, pitch mip thresholds and out-of-band silence. A Python DFT test verifies DC, peak bounds and absent harmonics above the declared limit, within quantization tolerance. These are host unit tests; no target firmware has been compiled or flashed.
+
+The firmware tree includes source inherited from MASHINA but the production engine table remains unchanged until integration and safety gates are implemented.
