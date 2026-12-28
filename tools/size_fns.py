@@ -18,24 +18,20 @@ SRC = _ROOT / "firmware" / "src" if (_ROOT / "firmware" / "src").is_dir() else _
 # the UI, the stores, the editor and the console: main loop only, never called by sound code; and (1.1) every
 # other file without DSP: USB, MIDI, the sequencer, the drawing, the LCD, OTA, ... Of those, what an interrupt
 # reaches (ISR_ROOTS and everything they call or name, from the IR) keeps -Os (isr_reach)
-SIZE_FILES = ["ui.c", "favorites.c", "menu_items.c", "cpu_safe.c", "icons.c", "ui_graph.c", "ui_draw.c", "ui_menu.c", "ui_input.c",
-              "storage.c", "upreset.c", "project.c", "settings_persist.c",
-              "editor.c", "editor_preferences.c", "editor_backup.c", "editor_menu.c", "console.c",
-              "usb.c", "midi_uart.c", "midi_control.c", "midi_clock.c", "seq.c", "song_chain.c", "motion.c",
-              "panel.c", "lcd.c", "gfx.c", "ota.c", "ota_hw.c", "up_fm6.c", "params.c", "editor_fm6.c",
-              "ui_layer.c", "ui_name.c", "ui_events.c", "song_main.c", "main.c", "libc.c", "storage_hw.c", "engines.c",
-              # (0.9.0) the files the ones above include, missed until now (-16.7 KB): GEN, DICE, the lenses, the line
-              # art, the beings, the tech graphs, the tools, the FM6 bank and VOICE's words (its sound side, reached
-              # from the audio ISR through ENG[]'s hooks, keeps -Os: isr_reach follows globals)
-              "song_dice.c", "ui_lens.c", "ui_fm6op.c",
-              "ui_tech.c", "ui_lzsave.c", "ui_lzfx.c", "ui_dx.c",
-              "ui_tools.c", "fm6_vbank.c", "sing.c", "seq_live.c", "ui_live.c",
-              # (0.9.7) the main-loop functions of the sound files (what the interrupts reach stays -Os, as above): the
-              # MASTER pot's boot and poll, FM6's patch store, the kit's names and grids, MOD's names, the PUNCH lane
-              "pfx.c", "master.c", "audio.c", "mod.c", "fx.c", "drumx_voice.c", "eng_drum.c", "eng_fm6.c",
-              # (0.9.15) for their event code below (what runs every sample or block there stays -Os)
-              "perform.c", "voice.c", "song_play.c", "eng_wheel.c", "eng_formant.c", "slicer.c",
-              "eng_analog.c", "eng_lofi.c", "eng_noise.c", "eng_phase.c", "fugue.c", "../hal/fm1_input.h"]
+SIZE_FILES = [
+    "ui.c", "favorites.c", "menu_items.c", "cpu_safe.c", "icons.c",
+    "ui_graph.c", "ui_draw.c", "ui_menu.c", "ui_input.c", "storage.c",
+    "upreset.c", "project.c", "console.c", "usb.c", "midi_uart.c",
+    "midi_control.c", "midi_clock.c", "seq.c", "song_chain.c", "motion.c",
+    "panel.c", "lcd.c", "gfx.c", "ota.c", "ota_hw.c",
+    "params.c", "ui_layer.c", "ui_name.c", "ui_events.c", "main.c",
+    "libc.c", "storage_hw.c", "engines.c", "song_dice.c", "ui_lens.c",
+    "ui_tech.c", "ui_lzsave.c", "ui_lzfx.c", "ui_dx.c", "ui_tools.c",
+    "seq_live.c", "ui_live.c", "pfx.c", "master.c", "audio.c",
+    "mod.c", "fx.c", "drumx_voice.c", "eng_drum.c", "perform.c",
+    "voice.c", "song_play.c", "slicer.c", "fugue.c", "../hal/fm1_input.h",
+    "matrix/matrix_performance.c", "matrix/matrix_project_slots.c", "matrix/matrix_sound.c", "eng_matrix.c",
+]
 # (0.9.14) of what an interrupt reaches, the code that runs once an event (a USB control transfer, a MIDI message, a
 # step, a note, a recorded key), not once a sample or a block: built for size as the main loop is (1.9 KB, the room
 # PROFILE needed in the slot). By prefix; EVENT_KEEP the ones among them that do run every block
@@ -125,14 +121,8 @@ def main(src, dst):
     isr = isr_reach(ir)
     names, hit = {n for n in size_names() if n not in isr or (n.startswith(EVENT_PFX) and n not in EVENT_KEEP)}, set()
     # MASHINA-specific storage and UI helpers only; never mark new IRQ/DSP paths.
-    for file in ("project_ref_settings.c", "project_refs_store.c", "project_refs_hw.c",
-                 "project_refs_live.c", "project_refs_init.c", "preset_library_runtime.c",
-                 "project_refs.c", "preset_library_store.c", "preset_library_wire.c",
-                 "editor_library.c", "lib96_reclaim.c", "up_drum.c",
-                 "ui_ac.c", "ui_ind.c", "ui_lab.c", "flash_diagnostic.c",
-                 "midi_learn.c", "midi_randomization.c",
-                 "eng_drumac.c", "eng_drumind.c", "eng_drumlab.c",
-                 "eng_industrial.c", "eng_atmos.c", "eng_brass.c"):
+    for file in ("ui_ac.c", "ui_ind.c", "ui_lab.c", "midi_learn.c",
+                 "midi_randomization.c", "eng_drumac.c", "eng_drumind.c", "eng_drumlab.c"):
         names.update(set(definitions((SRC / file).read_text())) - isr)
     # (0.9.15) an event function of some size that an interrupt's -Os code calls stays a call (noinline): inlined there
     # it would be built -Os in its caller and its minsize lost (ep0_service into TIMER5, chord_glide, the arp's notes)
