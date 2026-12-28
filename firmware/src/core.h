@@ -124,6 +124,12 @@ enum {                          /* per-track parameters */
     P_FCUT, P_FRES,                            /* .. every other engine's: a filter on the part's sum (voice.c track_filter) */
     P_E0, P_E1, P_E2, P_E3, P_E4, P_E5, P_E6, P_E7,
     P_LN8, P_LN9, P_LN10, P_LN11,        /* 9B2: appended IDs; never renumber legacy parameters */
+    /* 127 remains the legacy sequencer's master-filter token. MATRIX
+     * motion parameters use full-byte IDs, outside its retired 7-bit events. */
+    P_MX_A_PATH = 128, P_MX_A_RATE, P_MX_A_X, P_MX_A_Y,
+    P_MX_A_MODE, P_MX_A_PHASE, P_MX_A_ROT, P_MX_A_SEED,
+    P_MX_B_PATH, P_MX_B_RATE, P_MX_B_X, P_MX_B_Y,
+    P_MX_B_MODE, P_MX_B_PHASE, P_MX_B_ROT, P_MX_B_SEED,
     P_COUNT
 };
 #define P_LRTRG P_FM1_ATK              /* (JIANT 0.6.12) LOFI BYTE / FLOAT's RTRG: a note restarts the formula's time (voice.c
@@ -616,7 +622,7 @@ static void step_set_ratchet(step_t *s, uint32_t hits)
  * recorded on the selected track (GLO > MIXER KNOB 4), it sets song.g[G_DJF] at its step and the value holds as any
  * event's; a stop or the loop's restart puts back the knob's (motion.c). Stored in FUNC's block 'M' 'G' (project.c) */
 #define MOT_DJF 127u
-_Static_assert(P_COUNT <= MOT_DJF, "MOT_DJF past every track parameter");
+_Static_assert(P_LN11 < MOT_DJF && P_MX_A_PATH > MOT_DJF && P_COUNT < 255, "motion IDs and reserved token");
 typedef struct { uint8_t place, param; int16_t value; } motion_event_t;
 typedef struct { uint8_t count, on, rsv[2]; motion_event_t event[MOTION_MAX]; } motion_store_t;
 static void motion_at(motion_event_t *e, uint32_t place, int16_t v)   /* place: track << 6 | step; v: the value */
@@ -639,6 +645,10 @@ typedef struct track {
     uint8_t eng_req;             /* engine the UI asked for (the ISR switches at a block start) */
     uint8_t user;                /* user preset slot + 1 the sound came from (UI), 0 = none */
     voice_t v[NVOICE];
+    /* Shared free-running path phases and control-block caches; note mode
+     * uses two previously unused per-voice engine state words. */
+    uint32_t mx_phase[2], mx_step[2];
+    int32_t mx_offset[2][2];
     /* LFO */
     uint32_t lfo_ph;
     int32_t lfo_val;             /* Q15 */

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
  * MATRIX RAM project directory. No retained or physical storage assumptions.
- * Save stages a valid MXP1 before replacing a slot; load validates again.
+ * Save stages a valid MXP2 before replacing a slot; load validates again.
  */
 #define MXP_SLOTS 4u
 typedef struct {

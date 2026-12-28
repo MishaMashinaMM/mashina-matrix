@@ -770,7 +770,7 @@ static uint32_t lock_id(uint32_t k)
 {
     uint32_t id = ui.plk_src && lock_page_ok(ui.plk_src - 1u) ? PAGES[ui.plk_src - 1u].id[k & 3u]
                                                                : trk_engp(TSEL)->knob[k & 3u];
-    return id < P_COUNT && motion_param(id) ? id : 0xFFu;
+    return id < MOT_DJF && motion_param(id) ? id : 0xFFu;
 }
 /* (0.9.12) the pages a step held walks with SELECT (ui_input.c lock_select): the track's EDIT chain (ui_lens.c, as SELECT
  * walks it on EDIT) less the pages that cannot lock (DRUM's SOUND 1..4, KIT 3, X-MOD: the kit's, not the track's; FOCUS,
@@ -1322,7 +1322,7 @@ static void select_engine(uint32_t e)
     ui.force = 1;
 }
 
-/* Four compiled MATRIX voices follow the 32 volatile MXS1 slots. */
+/* Four compiled MATRIX voices follow the 32 volatile MXS2 slots. */
 #define LIB_FACTORY_SLOTS NELEM(MATRIX_PRESETS)
 static uint32_t library_factory_at(uint32_t n,uint32_t *k)
 {
@@ -1590,6 +1590,7 @@ static uint32_t dx_sig(void);
  * shift the octave */
 static int go_id(uint32_t id) { return id == G_LOAD || id == G_SAVE || id == G_CLRSEQ || id == G_INITSND; }
 
+static uint8_t mxm_ui_lane, mxm_ui_slot;
 static uint32_t act_cols(void)                   /* the columns that are actions, a bit each; 0 = not such a page */
 {
     const page_t *pg = cur_page();
@@ -1601,6 +1602,7 @@ static uint32_t act_cols(void)                   /* the columns that are actions
     if (pg->graph == GR_TOOLS) return 15u;
     if (pg->graph == GR_SONG)
         return 1u;                               /* (0.8.5) ADD a row (PLAY: the song) */
+    if (pg->graph == GR_MXM) return 12u; /* LOAD / SAVE */
     if (pg->graph == GR_USER)
         return 14u;                              /* LOAD ERASE SAVE */
     if (pg->scope == SC_GLOBAL)
@@ -1640,6 +1642,7 @@ static const char *act_name(uint32_t c)          /* column c's action (the foote
     }
     if (cur_page()->graph == GR_SONG)                   /* (0.8.5) SAVE's lens: OCT+ adds a row (PLAY plays) */
         return "ADD";
+    if (cur_page()->graph == GR_MXM) return c==2u?"LOAD":"SAVE";
     if (cur_page()->graph == GR_USER)
         return UP_GO[(c + 2u) % 3u];
     return id == G_CLRSEQ ? "CLEAR" : id == G_INITSND ? "INIT" : id == G_LOAD ? "LOAD" : "SAVE";
@@ -1667,6 +1670,8 @@ static int act_ready(void)
     }
     if (cur_page()->graph == GR_SONG)
         return !chain_busy() && chain_config.count < CHAIN_ROWS;
+    if (cur_page()->graph == GR_MXM)
+        return c==3u || (c==2u && mxm_used(&matrix_motion_library,mxm_ui_slot));
     if (cur_page()->graph == GR_USER)
         return c == 3u ? !song.playing : up_used(ui.uslot) && (c == 1u || !song.playing);
     id = cur_page()->id[c & 3u];

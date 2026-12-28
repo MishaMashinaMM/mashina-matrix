@@ -3,7 +3,7 @@
  * Adapted shared project UI hooks: Copyright (C) 2026 Leo Kuroshita
  * (@kurogedelic), Hügelton Instruments; Juan Ignacio Antonucci (Juan Jiant).
  * MATRIX project UI adapter. All save, load, rename, clear and undo records
- * are MXP1, in volatile RAM. No inherited FUN, MPR, song or patch codecs.
+ * are MXP2, in volatile RAM. No inherited FUN, MPR, song or patch codecs.
  */
 #define PROJ_NAME_LEN MXP_NAME_LEN
 #define PROJ_NO_SLOT 255u

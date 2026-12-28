@@ -1384,6 +1384,12 @@ static void edit_param(uint32_t slot, int32_t steps)
         if (slot == 0u)
             slot = 1u;
     }
+    if(pg->graph==GR_MXM && slot<2u) {
+        if(!slot) mxm_ui_lane=(uint8_t)clamp((int32_t)mxm_ui_lane+steps,0,1);
+        else mxm_ui_slot=(uint8_t)clamp((int32_t)mxm_ui_slot+steps,0,MXM_SLOTS-1);
+        ui.act=0; /* never leave SAVE armed when choosing a different slot */
+        ui.force=1; return;
+    }
     if ((act_cols() >> slot) & 1u) {                      /* an action's knob picks it (right) or drops it (left); */
         ui.act = steps > 0 ? (uint8_t)(slot + 1u) : ui.act == slot + 1u ? 0u : ui.act;
         return;
@@ -1509,6 +1515,22 @@ static void act_do(void)
     }
 
 #endif
+    if(cur_page()->graph==GR_MXM) {
+        ui.act=0;
+        if(c==2u) {
+            if(!mxm_used(&matrix_motion_library,mxm_ui_slot)) {ui_message("EMPTY MOTION");return;}
+            load_begin(TSEL,LOAD_SOUND);
+            int ok=mxm_load(&matrix_motion_library,mxm_ui_slot,TSEL,mxm_ui_lane);
+            load_end(TSEL);
+            ui_message(ok?"MOTION LOADED":"MOTION INVALID");
+        } else if(c==3u) {
+            char name[]="MOTION 1";
+            name[7]=(char)('1'+mxm_ui_slot);
+            ui_message(mxm_save(&matrix_motion_library,mxm_ui_slot,TSEL,mxm_ui_lane,name)?
+                       "MOTION SAVED":"MOTION INVALID");
+        }
+        ui.force=1; return;
+    }
     if (cur_page()->graph == GR_USER) {                   /* 1 LOAD, 2 ERASE, 3 SAVE (the NAME screen first) */
         if (c > 1u)
             ui.act = 0;
@@ -3128,7 +3150,7 @@ static void ui_input_frame(void)
         if (ui.home || pg->scope == SC_STEP || pg->scope == SC_TRK || page_desc(pg, k, &hv) ||
             ((pg->graph == GR_USER || pg->graph == GR_MOD || pg->graph == GR_MSEQ) &&
              k == 0u)
-            || pg->graph == GR_SONG || pg->graph == GR_DXSND || pg->graph == GR_FOCUS || pg->graph == GR_STAGE ||
+            || pg->graph == GR_MXM || pg->graph == GR_SONG || pg->graph == GR_DXSND || pg->graph == GR_FOCUS || pg->graph == GR_STAGE ||
             pg->graph == GR_LIVE) {   /* (not an empty column) */
             ui.hot_col = (uint8_t)k;
             ui.hot_t = 40, ui.knob_ms = fm1_ms;

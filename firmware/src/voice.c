@@ -1287,6 +1287,7 @@ static uint32_t track_render(track_t *t, int32_t *out, uint32_t n)
             t->p[P_E0 + i] = t->pe_old[i];
         }
     track_lfo_tick(t);
+    matrix_motion_tick(t,n);
     {   /* (0.6.50) MORPH slewed (at most 3 of the knob's steps a block) and ramped by the engines across the block */
         int32_t g = clamp(p[P_MORPH], 0, 127) << 8, c = t->mo_cur;
         t->mo_prev = (uint16_t)c;

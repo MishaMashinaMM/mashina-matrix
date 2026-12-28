@@ -40,7 +40,7 @@ static int motion_param(uint32_t id)
 {
     /* Sound only: transport, routing, voice allocation and discrete engine
      * changes never become automation. FX sends and continuous mix are safe. */
-    return id == MOT_DJF || (id < P_COUNT && (id <= P_REL || (id >= P_ED_FLT && id <= P_LD_AMP) ||
+    return id == MOT_DJF || (id < MOT_DJF && (id <= P_REL || (id >= P_ED_FLT && id <= P_LD_AMP) ||
         (id >= P_DIST && id <= P_REV) || id == P_GLIDE || id == P_PAN ||
         id == P_DETUNE || (id >= P_FM1_ATK && id <= P_FM4_LEVEL) || (id >= P_SOFS && id <= P_LN7) ||
         id == P_DTONE || id == P_MSSLW || id == P_FCUT || id == P_FRES || (id >= P_MS0 && id <= P_MS15) || id >= P_E0));   /* (the sequence offset OFS
@@ -128,7 +128,7 @@ static uint32_t motion_mask(uint32_t k, uint32_t m[(P_COUNT + 31u) / 32u])
     if (k >= NTRK || !((motion.on >> k) & 1u)) return 0;
     for (i = 0; i < motion.count; i++) {
         const motion_event_t *e = &motion.event[i];
-        if (MOTION_TRK(e) != k || MOTION_ID(e) >= P_COUNT) continue;
+        if (MOTION_TRK(e) != k || MOTION_ID(e) >= MOT_DJF) continue;
         m[MOTION_ID(e) / 32u] |= 1u << (MOTION_ID(e) % 32u);
         any = 1;
     }
@@ -433,7 +433,7 @@ static uint32_t motion_clear_ids(track_t *t, const uint32_t m[(P_COUNT + 31u) / 
     for (i = 0; i < motion.count; i++) {
         const motion_event_t *e = &motion.event[i];
         uint32_t id = MOTION_ID(e);
-        if (MOTION_TRK(e) == k && id < P_COUNT && ((m[id / 32u] >> (id % 32u)) & 1u))
+        if (MOTION_TRK(e) == k && id < MOT_DJF && ((m[id / 32u] >> (id % 32u)) & 1u))
             continue;
         motion.event[n++] = *e;
     }

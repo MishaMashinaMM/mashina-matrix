@@ -40,8 +40,10 @@ static const nv_t CE_HOME[] = {NV(0, "ECO", 0, 0), NV(0, "MACROS", 0, 0), NV(0, 
 static const ng_t CG_HOME[] = {{"ECO", 0}, {"BEING", 0}, {"GEN", 0}};
 static const nv_t CE_SYN[] = {
     NV("EDIT 1","BANKS",0,0), NV("EDIT 2","XY MORPH",0,0),
-    NV("EDIT 3","TUNE MOD",0,0), NV("FILTER",0,1,1),
-    NV("VOICE",0,1,1), NV("VOICE 2",0,1,1)
+    NV("EDIT 3","TUNE MOD",0,0),
+    NV("MOTION A",0,0,0), NV("A PATH",0,0,0),
+    NV("MOTION B",0,0,0), NV("B PATH",0,0,0),
+    NV("FILTER",0,1,1), NV("VOICE",0,1,1), NV("VOICE 2",0,1,1)
 };
 static const ng_t CG_SYN[] = {{"MATRIX",0},{"VOICE",0}};
 enum { LV_PAT, LV_BAR, LV_STEP, LV_N };                 /* SEQ's pictures: the bars, the roll, the step large */
@@ -84,7 +86,7 @@ static const nv_t CE_ARP[] = {NV("ARP", 0, 0, 2), NV("ARP 2", 0, 0, 2)};
 static const ng_t CG_ARP[] = {{"ARP", 0}};
 enum { SV_LIB, SV_PROJ, SV_SOUND };
 #if MASHINA_MATRIX_DEV
-static const nv_t CE_SAVE[] = {NV("USER",0,0,SV_SOUND),NV("PRESETS",0,0,SV_SOUND),NV("PROJECT","PROJECTS",1,SV_PROJ),NV("TOOLS",0,1,SV_PROJ)};
+static const nv_t CE_SAVE[] = {NV("USER",0,0,SV_SOUND),NV("PRESETS",0,0,SV_SOUND),NV("MOTIONS",0,0,SV_SOUND),NV("PROJECT","PROJECTS",1,SV_PROJ),NV("TOOLS",0,1,SV_PROJ)};
 static const ng_t CG_SAVE[] = {{"SOUND",0},{"PROJECT",0}};
 #else
 static const nv_t CE_SAVE[] = {NV("USER", 0, 0, SV_SOUND), NV("PRESETS", 0, 0, SV_SOUND), NV("PROJECT", "SECTIONS", 1, SV_PROJ),

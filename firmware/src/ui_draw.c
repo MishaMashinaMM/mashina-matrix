@@ -1998,6 +1998,15 @@ static void draw_columns(void)
         draw_act_column(3, "SAVE", T_THEME, ICON_AUTO);
         return;
     }
+    if(cur_page()->graph==GR_MXM) {
+        draw_column(0,"OSC",mxm_ui_lane?"B":"A","",VAL(0u),-1,ICON_NONE);
+        fmt_int(val,mxm_ui_slot+1);
+        draw_column(1,"RAM SLOT",val,mxm_used(&matrix_motion_library,mxm_ui_slot)?"USED":"EMPTY",
+                    VAL(1u),-1,ICON_NONE);
+        draw_act_column(2,"LOAD",mxm_used(&matrix_motion_library,mxm_ui_slot)?T_THEME:T_DIM,ICON_AUTO);
+        draw_act_column(3,"SAVE",T_THEME,ICON_AUTO);
+        return;
+    }
     if (cur_page()->graph == GR_USER) {                  /* SLOT, then three GO buttons */
         int used = up_used(ui.uslot);
         up_slot_label(val, ui.uslot);

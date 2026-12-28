@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * MXS1: fixed individual MATRIX sound record. No C struct serialization,
+ * MXS2: fixed individual MATRIX sound record. No C struct serialization,
  * engine aliases, patterns or performance-specific routing.
  */
 static const uint8_t mxs_ids[] = {
@@ -13,12 +13,14 @@ static const uint8_t mxs_ids[] = {
     P_MSLEN,P_MSDIV,P_MSSLW,
     P_MS0,P_MS0+1,P_MS0+2,P_MS0+3,P_MS0+4,P_MS0+5,P_MS0+6,P_MS0+7,
     P_MS0+8,P_MS0+9,P_MS0+10,P_MS0+11,P_MS0+12,P_MS0+13,P_MS0+14,P_MS15,
-    P_FTYPE,P_FCUT,P_FRES,P_MORPH,P_DRIFT
+    P_FTYPE,P_FCUT,P_FRES,P_MORPH,P_DRIFT,
+    P_MX_A_PATH,P_MX_A_RATE,P_MX_A_X,P_MX_A_Y,P_MX_A_MODE,P_MX_A_PHASE,P_MX_A_ROT,P_MX_A_SEED,
+    P_MX_B_PATH,P_MX_B_RATE,P_MX_B_X,P_MX_B_Y,P_MX_B_MODE,P_MX_B_PHASE,P_MX_B_ROT,P_MX_B_SEED
 };
 enum { MXS_NAME=8, MXS_BANKS=MXS_NAME+MXP_NAME_LEN,
        MXS_PARAM=MXS_BANKS+16, MXS_CRC=MXS_PARAM+NELEM(mxs_ids),
        MXS_BYTES=MXS_CRC+4, MXS_SLOTS=32 };
-_Static_assert(MXS_BYTES==116 && MXS_SLOTS==UP_SLOTS && MATRIX_BANK_SLOTS==8,"MXS1 format constants");
+_Static_assert(MXS_BYTES==132 && MXS_SLOTS==UP_SLOTS && MATRIX_BANK_SLOTS==8,"MXS2 format constants");
 typedef struct { uint8_t b[MXS_BYTES]; } mx_sound;
 typedef struct { mx_sound record[MXS_SLOTS]; uint32_t used; } mxs_directory;
 
@@ -30,7 +32,7 @@ static int mxs_validate(const void *bytes,size_t length)
 {
     if(!bytes || length!=MXS_BYTES) return MXP_BAD;
     const uint8_t *b=bytes;
-    if(memcmp(b,"MXS1",4) || mx_read32(b+4)!=MXS_BYTES ||
+    if(memcmp(b,"MXS2",4) || mx_read32(b+4)!=MXS_BYTES ||
        mx_read32(b+MXS_CRC)!=~mx_crc_update(0xffffffffu,b,MXS_CRC) ||
        !b[MXS_NAME] || !mxp_name_valid(b+MXS_NAME)) return MXP_BAD;
     for(unsigned i=0;i<NELEM(mxs_ids);++i)
@@ -51,7 +53,7 @@ static int mxs_capture(mx_sound *p,track_t *t,const char *name)
 {
     uint8_t *b=p->b;
     memset(b,0,MXS_BYTES);
-    memcpy(b,"MXS1",4); mxp_put32(b+4,MXS_BYTES);
+    memcpy(b,"MXS2",4); mxp_put32(b+4,MXS_BYTES);
     if(name) for(unsigned i=0;i<MXP_NAME_LEN && name[i];++i) b[MXS_NAME+i]=(uint8_t)name[i];
     uint32_t f=motion_guard();
     int ok=1;

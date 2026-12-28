@@ -55,7 +55,7 @@ checks that the pinned MASHINA LOADER standard installer supports both
 planner/writer, requires 143 app sectors and zero resource/reset sectors,
 compares all 256 sectors with independently expected contents, and rejects
 wrong backups and changed sources before erase. Only then does it upload
-`MASHINA-MATRIX-v0.1-preview` (FWSC, checksum, read-me, gates and licenses).
+`MASHINA-MATRIX-v0.2-preview` (FWSC, checksum, read-me, gates and licenses).
 The first test is via MASHINA LOADER on one previously tested old-chip FM1;
 new-chip compatibility remains unverified on physical hardware.
 

@@ -62,3 +62,22 @@ The portable A/B store uses a distinct MXR1 metadata format and validates each M
 ## Stage 4A dedicated firmware
 
 The active registry contains only MATRIX. The removed legacy synthesis engines include FM6 and the speech/formant engine (the independent offline MATRIX FM/formant bank generators are retained). Stage 4B4 retired the WebMIDI editor, song generator, pattern browser and MFB1 backup protocol; Stage 4B5 retires FM6/voice UI and patch/lyric data, plus inherited preset-library and reference/flat-project codecs. Stage 4B6A removes percussion behavior from the shared voice, mix, MIDI and performance-FX paths while preserving melodic note delay and the MXP1 layout. Remaining percussion panels, engine helpers, inactive sequencer paths and the blocked inherited sector store are transitional; subsequent phases remove these dependencies and obtain a real target link map. Physical flash and OTA writes and inherited storage flags are compile-time blocked.
+
+## Layered portable saves (agreed direction)
+
+A sound consists of resident bank identities, oscillator coordinates and
+independent motions, and shared voice shaping/track effects. MXS2 and MXP2
+now preserve the configured motion parameters. MXM1 is independent of any
+bank or instrument. These are currently RAM records, not USB backups.
+
+The physical storage/USB phase will support: complete device/state backup
+(.MXB), portable individual instrument (.MXS), instrument collection
+(.MXC), matrix banks (.MTX), and independent motions (.MXM). Keep
+performance (.MXP) as a separate live six-track snapshot. Portable sounds
+and collections must carry the required bank contents and deduplicate
+identical banks in the container, rather than depend on a particular slot
+number. One bank may be referenced by many tracks/sounds without copied
+waveforms. The formats for portable containers and actual device layout
+are not yet defined; the existing safe resident store and hardware gates
+remain mandatory. Custom point-path creation/recording and a bank/motion
+studio follow the built-in motion preview.

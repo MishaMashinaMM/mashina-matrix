@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * MATRIX MXP1 performance records. Unity module after params, voice and MIDI.
+ * MATRIX MXP2 performance records. Unity module after params, voice and MIDI.
  * Fixed v1 field order, explicit bytes (no persisted C structs, engine IDs,
  * legacy project data, or pointers). Caller owns quiescing audio at restore.
  */
@@ -16,7 +16,9 @@ static const uint8_t mxp_track_ids[] = {
     P_MS0,P_MS0+1,P_MS0+2,P_MS0+3,P_MS0+4,P_MS0+5,P_MS0+6,P_MS0+7,
     P_MS0+8,P_MS0+9,P_MS0+10,P_MS0+11,P_MS0+12,P_MS0+13,P_MS0+14,P_MS15,
     P_FTYPE,P_FCUT,P_FRES,P_MORPH,P_DRIFT,
-    P_E0,P_E1,P_E2,P_E3,P_E4,P_E5,P_E6,P_E7,P_LN8,P_LN9,P_LN10,P_LN11
+    P_E0,P_E1,P_E2,P_E3,P_E4,P_E5,P_E6,P_E7,P_LN8,P_LN9,P_LN10,P_LN11,
+    P_MX_A_PATH,P_MX_A_RATE,P_MX_A_X,P_MX_A_Y,P_MX_A_MODE,P_MX_A_PHASE,P_MX_A_ROT,P_MX_A_SEED,
+    P_MX_B_PATH,P_MX_B_RATE,P_MX_B_X,P_MX_B_Y,P_MX_B_MODE,P_MX_B_PHASE,P_MX_B_ROT,P_MX_B_SEED
 };
 static const uint8_t mxp_global_ids[] = {
     G_BPM,G_SWING,G_CLOCK,G_TUNE,G_MIDI,G_ROUTE,G_DJF,G_CLIP,G_STRN,
@@ -38,8 +40,8 @@ enum {
     MXP_CC_BYTES=6, MXP_CRC=MXP_CC+1+32*MXP_CC_BYTES, MXP_BYTES=MXP_CRC+4
 };
 _Static_assert(NTRK==6 && MATRIX_BANK_SLOTS==8 && CM_N==32 && CM_ROW_SIZE==7 && Z_FIELDS==4,
-               "MXP1 wire format constants");
-_Static_assert(MXP_TPARAM<255 && MXP_BYTES<2048,"MXP1 bounded record");
+               "MXP2 wire format constants");
+_Static_assert(MXP_TPARAM<255 && MXP_BYTES<2048,"MXP2 bounded record");
 typedef struct { uint8_t b[MXP_BYTES]; } mx_performance;
 enum { MXP_BAD=0, MXP_OK=1, MXP_BANK_MISMATCH=-1 };
 #define MXP_PRESET_NONE 255u /* UI provenance only; not serialized */
@@ -83,7 +85,7 @@ static int mxp_validate(const void *bytes,size_t length)
 {
     if (!bytes || length!=MXP_BYTES) return MXP_BAD;
     const uint8_t *b=bytes;
-    if (memcmp(b,"MXP1",4) || mx_read32(b+4)!=MXP_BYTES ||
+    if (memcmp(b,"MXP2",4) || mx_read32(b+4)!=MXP_BYTES ||
         mx_read32(b+MXP_CRC)!=~mx_crc_update(0xffffffffu,b,MXP_CRC) ||
         !mxp_name_valid(b+MXP_NAME) || (b[MXP_TRACKS]!=4 && b[MXP_TRACKS]!=6) ||
         b[MXP_SEL]>=b[MXP_TRACKS] || b[MXP_OCT]>6 ||
@@ -134,7 +136,7 @@ static int mxp_capture(mx_performance *p,const char *name)
 {
     uint8_t *b=p->b;
     memset(b,0,MXP_BYTES);
-    memcpy(b,"MXP1",4); mxp_put32(b+4,MXP_BYTES);
+    memcpy(b,"MXP2",4); mxp_put32(b+4,MXP_BYTES);
     if(name) for(unsigned i=0;i<MXP_NAME_LEN && name[i];++i) b[MXP_NAME+i]=(uint8_t)name[i];
     uint32_t f=motion_guard();
     int ok=1;

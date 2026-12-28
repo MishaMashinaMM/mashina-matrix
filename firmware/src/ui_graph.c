@@ -836,7 +836,7 @@ static int drift_on(void)
     return !ui.home && !sys_load && !UI_ANIM_OFF && strip_kind() == SK_NONE && !roll_view(cur_page()) && !lens_on() &&
            g != GR_ROLL && g != GR_SHAPE && g != GR_COMP && g != GR_FUGUE && g < GR_LIVE &&   /* (0.8.3: LENTE's step, the heads;
                                                          * 0.9.11: LIVE's rails, the enum's last) */
-           g != GR_STEPS && g != GR_CHANCE && g != GR_BROWSE && g != GR_USER && g != GR_SLOTS && g != GR_EVENTS &&
+           g != GR_STEPS && g != GR_CHANCE && g != GR_BROWSE && g != GR_USER && g != GR_MXM && g != GR_SLOTS && g != GR_EVENTS &&
            g != GR_SONG && g != GR_TOOLS;
 }
 static void graph_drift(void)

@@ -6,6 +6,7 @@
  */
 #include "matrix/matrix.c"
 #include "matrix/matrix_store.c"
+#include "matrix/matrix_motion.c"
 
 #define MATRIX_BANK_SLOTS MX_STORE_SLOTS
 typedef struct { const void *bytes; size_t length; } matrix_blob;
@@ -99,7 +100,7 @@ static void matrix_note_on(track_t *t, voice_t *v)
 {
     (void)t;
     v->ph[1] = v->ph[0] + 0x40000000u;
-    v->s[0] = v->s[1] = v->s[4] = v->s[5] = v->s[6] = v->s[7] = 0;
+    v->s[0] = v->s[1] = v->s[2] = v->s[3] = v->s[4] = v->s[5] = v->s[6] = v->s[7] = 0;
 }
 
 typedef struct {
@@ -146,10 +147,12 @@ static void matrix_render(track_t *t, voice_t *v, int32_t *out,
     const int16_t *p = t->p;
     int32_t shape = clamp(m->shape - (64 * 256), -(127 * 256), 127 * 256);
     int32_t ymod = (shape * clamp(p[P_LN11], -64, 63)) / 64 + t->mo_cur;
-    uint16_t ax = matrix_axis(clamp(p[P_E6],0,127)*256 + shape);
-    uint16_t ay = matrix_axis(clamp(p[P_E7],0,127)*256 + ymod);
-    uint16_t bx = matrix_axis(clamp(p[P_LN8],0,127)*256 + shape);
-    uint16_t by = matrix_axis(clamp(p[P_LN9],0,127)*256 + ymod);
+    int32_t ma[2],mb[2];
+    matrix_motion_voice(t,v,0,ma); matrix_motion_voice(t,v,1,mb);
+    uint16_t ax = matrix_axis(clamp(p[P_E6],0,127)*256 + shape + ma[0]);
+    uint16_t ay = matrix_axis(clamp(p[P_E7],0,127)*256 + ymod + ma[1]);
+    uint16_t bx = matrix_axis(clamp(p[P_LN8],0,127)*256 + shape + mb[0]);
+    uint16_t by = matrix_axis(clamp(p[P_LN9],0,127)*256 + ymod + mb[1]);
     unsigned a = (unsigned)clamp(p[P_E0],0,MATRIX_BANK_SLOTS-1);
     unsigned b = (unsigned)clamp(p[P_E1],0,MATRIX_BANK_SLOTS-1);
     uint16_t mix = matrix_param_axis(p[P_E2]);
@@ -209,14 +212,26 @@ static const preset_t MATRIX_PRESETS[] = {
     {"METALLIC", {1,0,20,11,110,32,82,75}, {0,56,75,32}, 14, TAG(LEAD), FX(0,0,0,0), PAT(0)},
     {"VOX",      {2,1,32,5,112,14,60,36}, {22,64,108,60}, 5, TAG(VOX), FX(0,0,0,0), PAT(0)},
     {"LOW WIRE", {0,1,24,3,64,36,55,48}, {0,58,105,24}, 20, TAG(BASS), FX(0,0,0,0), PAT(0)},
+    {"ORBITAL",  {0,2,60,7,106,20,64,64}, {42,60,110,64}, 8, TAG(PAD), FX(0,0,0,0), PAT(0)},
+    {"WANDER",   {1,1,70,2,112,12,64,64}, {3,55,100,42}, 6, TAG(LEAD), FX(0,0,0,0), PAT(0)},
 };
 static const int8_t MATRIX_EXTRA_PRESETS[][4] = {
-    {84,24,0,16}, {26,76,7,0}, {34,92,0,-16}, {40,17,-12,8}
+    {84,24,0,16}, {26,76,7,0}, {34,92,0,-16}, {40,17,-12,8},
+    {64,64,0,0}, {64,64,0,0}
 };
 static void matrix_preset_extra(track_t *t, unsigned preset)
 {
     for (unsigned i=0;i<4;++i)
         t->p[P_LN8+i] = MATRIX_EXTRA_PRESETS[preset % NELEM(MATRIX_EXTRA_PRESETS)][i];
+    /* Reset the complete path configuration when selecting any factory sound.
+     * Two additional presets expose both free and note-triggered motion. */
+    static const int16_t off[MXM_PARAMS]={0,40,100,100,0,0,0,0};
+    static const int16_t examples[2][2][MXM_PARAMS]={
+        {{MX_PATH_ORBIT,36,110,95,0,0,0,0},{MX_PATH_FIG8,46,105,95,0,32,12,0}},
+        {{MX_PATH_WANDER,-3,127,127,0,0,0,17},{MX_PATH_ZIGZAG,-5,82,108,1,0,0,0}}
+    };
+    for(unsigned lane=0;lane<2;++lane)
+        memcpy(t->p+matrix_motion_id(lane),preset>=4 && preset<6?examples[preset-4][lane]:off,sizeof off);
 }
 static const param_desc_t MATRIX_EXTRA[4] = {
     {"B X", F_PCT, 0,127,64,0,0}, {"B Y", F_PCT,0,127,64,0,0},

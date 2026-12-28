@@ -166,6 +166,19 @@ static const param_desc_t TP[P_COUNT] = {
     [P_LN9] = PD("S2", F_PCT, 0, 127, 100),
     [P_LN10] = PD("O2", F_PCT, 0, 127, 100),
     [P_LN11] = PD("T2", F_PCT, 0, 127, 100),
+#define MX_MOTION_PD(l) \
+    [P_MX_##l##_PATH]={"PATH",F_ENUM,0,MX_PATH_COUNT-1,0,mx_path_names,0}, \
+    [P_MX_##l##_RATE]=PD("RATE",F_LFOHZ,-12,127,40), \
+    [P_MX_##l##_X]=PD("X DEPTH",F_PCT,0,127,100), \
+    [P_MX_##l##_Y]=PD("Y DEPTH",F_PCT,0,127,100), \
+    [P_MX_##l##_MODE]={"MODE",F_ENUM,0,1,0,mx_mode_names,0}, \
+    [P_MX_##l##_PHASE]=PD("PHASE",F_PCT,0,127,0), \
+    [P_MX_##l##_ROT]=PD("ROTATE",F_PCT,0,127,0), \
+    [P_MX_##l##_SEED]=PD("SEED",F_INT,0,127,0)
+    MX_MOTION_PD(A),
+    MX_MOTION_PD(B),
+#undef MX_MOTION_PD
+
 };
 
 static const param_desc_t GP[G_COUNT] = {
@@ -548,7 +561,7 @@ enum { SC_TRACK, SC_GLOBAL, SC_ENGINE, SC_STEP, SC_TRK };   /* SC_TRK: the TRACK
 enum { GR_NONE, GR_ADSR, GR_LFO, GR_STEPS, GR_ARP, GR_SCALE, GR_FX, GR_ROLL, GR_BROWSE, GR_SLOTS, GR_USER, GR_TRK,
        GR_SLCR, GR_MOD, GR_SONG, GR_TOOLS, GR_CHANCE, GR_MOTION, GR_EVENTS, GR_DXSND, GR_MSEQ, GR_SLPIT,
        GR_COMP, GR_MUTATE, GR_MORPH, GR_DXIMG, GR_FUGUE, GR_SHAPE, GR_PUNCH, GR_BUSES, GR_FOCUS, GR_STAGE,
-       GR_LIVE };   /* (0.9.11) GLO > LIVE: MANO, RIELES (ui_live.c) */   /* (0.8.5) EDIT > WORDS: VOICE's lyric (sing.c) */   /* (0.8.5:
+       GR_LIVE, GR_MXM };   /* (0.9.11) GLO > LIVE: MANO, RIELES (ui_live.c) */   /* (0.8.5) EDIT > WORDS: VOICE's lyric (sing.c) */   /* (0.8.5:
                                                          * LENTE's EDIT > FOCUS, ENV > STAGE) */   /* (0.6.99) FX > PUNCH: the punch-in lane */   /* (JIANT 0.6.39) SEQ > COMP: the step components (ui_input.c comp_*, ui_graph.c graph_comp) */   /* (JIANT 0.6.10, from Felucca 1.5: FM6's operator pages, ui_fm6op.c) */
 
 typedef struct {
@@ -629,6 +642,10 @@ static const page_t PAGES[] = {
     {"EDIT 1", FAM_EDIT, SC_ENGINE, GR_NONE, {P_E0, P_E1, P_E2, P_E3}},
     {"EDIT 2", FAM_EDIT, SC_TRACK, GR_NONE, {P_E6, P_E7, P_LN8, P_LN9}},
     {"EDIT 3", FAM_EDIT, SC_TRACK, GR_NONE, {P_LN10, P_LN11, P_MORPH, P_DRIFT}},   /* INDUSTRIAL only: extra oscillator/filter controls */
+    {"MOTION A", FAM_EDIT, SC_TRACK, GR_NONE, {P_MX_A_PATH,P_MX_A_RATE,P_MX_A_X,P_MX_A_Y}},
+    {"A PATH", FAM_EDIT, SC_TRACK, GR_NONE, {P_MX_A_MODE,P_MX_A_PHASE,P_MX_A_ROT,P_MX_A_SEED}},
+    {"MOTION B", FAM_EDIT, SC_TRACK, GR_NONE, {P_MX_B_PATH,P_MX_B_RATE,P_MX_B_X,P_MX_B_Y}},
+    {"B PATH", FAM_EDIT, SC_TRACK, GR_NONE, {P_MX_B_MODE,P_MX_B_PHASE,P_MX_B_ROT,P_MX_B_SEED}},
     {"RETRIG", FAM_EDIT, SC_TRACK, GR_NONE, {P_LRTRG, 0xFF, 0xFF, 0xFF}},
     {"MORPH", FAM_EDIT, SC_TRACK, GR_MORPH, {P_MORPH, P_DRIFT, 0xFF, 0xFF}},   /* (0.6.45) ANALOG PHASE LOFI: the wave morphs;
                                                          * (0.7.8) DRIFT: the voices wander */
@@ -659,6 +676,7 @@ static const page_t PAGES[] = {
     {"SYSTEM", FAM_GLO, SC_GLOBAL, GR_NONE, {G_TRKS, G_LOADP, G_ROUTE, G_INFO}},   /* (0.6.18) TRACKS 4 / 6; (0.6.30)
                                                          * LOAD ECO / LITE / FULL (the USB card: the header's icon) */
     {"PRESETS", FAM_SAVE, SC_GLOBAL, GR_BROWSE, {0xFF, 0xFF, 0xFF, 0xFF}},   /* browser: PRESETS knob / KNOB 1 */
+    {"MOTIONS", FAM_SAVE, SC_TRACK, GR_MXM, {0xFF,0xFF,0xFF,0xFF}},
     {"USER", FAM_SAVE, SC_GLOBAL, GR_USER, {0xFF, 0xFF, 0xFF, 0xFF}},       /* user presets: SLOT LOAD ERASE SAVE */
     {"PROJECT", FAM_SAVE, SC_GLOBAL, GR_SLOTS, {0xFF, G_SLOT, G_LOAD, G_SAVE}},   /* (0.6.12) PROJECT 1-8, SECT A-D */
     {"ARRANGE", FAM_SAVE, SC_GLOBAL, GR_SONG, {0xFF, 0xFF, 0xFF, 0xFF}},   /* (0.6.12) the project's song (SEQ > SONG) */
@@ -721,7 +739,9 @@ static int matrix_edit_page(const page_t *p)
 {
     return p->fam==FAM_EDIT &&
            (str_eq(p->title,"EDIT 1") || str_eq(p->title,"EDIT 2") ||
-            str_eq(p->title,"EDIT 3") || str_eq(p->title,"VOICE") ||
+            str_eq(p->title,"EDIT 3") || str_eq(p->title,"MOTION A") ||
+            str_eq(p->title,"A PATH") || str_eq(p->title,"MOTION B") ||
+            str_eq(p->title,"B PATH") || str_eq(p->title,"VOICE") ||
             str_eq(p->title,"VOICE 2") ||
             (str_eq(p->title,"FILTER") && p->id[1]==P_E4));
 }

@@ -135,11 +135,13 @@ static probe_result voice_probe(track_t *t, int cut,unsigned ax,unsigned bx,
     t->p[P_E6]=ax;t->p[P_E7]=30;t->p[P_LN8]=bx;t->p[P_LN9]=70;
     t->p[P_LN10]=interval;t->p[P_LN11]=ymod;t->p[P_E3]=0;
     t->mo_cur=0;
+    t->mx_phase[0]=t->mx_phase[1]=0;
     uint64_t e=0, hash=1469598103934665603ull;
     vmod_t m={.inc=pitch_inc(60*16),.pitch16=60*16,.amp0=32767,.amp1=32767,
               .shape=shape,.envq15=32767};
     for(unsigned k=0;k<128;++k) {
         int32_t out[CTL]={0};
+        matrix_motion_tick(t,CTL);
         matrix_render(t,&v,out,CTL,&m);
         for(unsigned i=0;i<CTL;++i) {
             e+=(uint64_t)((int64_t)out[i]*out[i]);
@@ -152,6 +154,102 @@ static probe_result voice_probe(track_t *t, int cut,unsigned ax,unsigned bx,
     else assert(v.ph[1]!=0x40000000u+m.inc*(128u*CTL));
     /* keep a deterministic fingerprint without claiming any audio quality */
     return (probe_result){e,hash};
+}
+
+/* Motion is a layer independent of bank allocation and audio oscillator phase. */
+static void test_matrix_motion(void)
+{
+    mx_performance original;
+    assert(mxp_capture(&original,"BEFORE MOTION"));
+    for(unsigned path=0;path<MX_PATH_COUNT;++path) {
+        int32_t x,y,x0,y0,lastx,lasty;
+        mx_motion_point(path,17,0,&x0,&y0);
+        mx_motion_point(path,17,0xffffffffu,&lastx,&lasty);
+        assert(abs(x0-lastx)<8 && abs(y0-lasty)<8);
+        unsigned changed=0;
+        for(unsigned k=0;k<256;++k) {
+            mx_motion_point(path,17,k<<24,&x,&y);
+            assert(x>=-32768 && x<=32767 && y>=-32768 && y<=32767);
+            changed|=(x!=x0 || y!=y0);
+        }
+        assert(!!changed==!!path);
+    }
+    int32_t x,y,xx,yy;
+    mx_motion_point(MX_PATH_WANDER,1,0x67800000u,&x,&y);
+    mx_motion_point(MX_PATH_WANDER,1,0x67800000u,&xx,&yy);
+    assert(x==xx && y==yy);
+    mx_motion_point(MX_PATH_WANDER,2,0x67800000u,&xx,&yy);
+    assert(x!=xx || y!=yy);
+
+    track_t *t=&trk[0], *other=&trk[1];
+    set_matrix(t,0);
+    set_matrix(other,0);
+    int16_t *a=t->p+P_MX_A_PATH, *b=t->p+P_MX_B_PATH;
+    a[MXM_PATH]=MX_PATH_ORBIT; a[MXM_X]=a[MXM_Y]=127;
+    a[MXM_RATE]=100; a[MXM_MODE]=0;
+    b[MXM_PATH]=MX_PATH_TRIANGLE; b[MXM_X]=0; b[MXM_Y]=127;
+    b[MXM_MODE]=1; b[MXM_RATE]=-5; b[MXM_ROT]=32;
+    t->mx_phase[0]=t->mx_phase[1]=0;
+    voice_t v1={0},v2={0};
+    matrix_note_on(t,&v1); matrix_note_on(t,&v2);
+    matrix_motion_tick(t,CTL);
+    uint32_t step0=t->mx_step[0], step1=t->mx_step[1];
+    assert(step0>0 && step1>0);
+    assert(step1==((uint64_t)CTL<<32)/beat_samples());
+    int32_t u[2],z[2];
+    matrix_motion_voice(t,&v1,0,u); matrix_motion_voice(t,&v2,0,z);
+    assert(!memcmp(u,z,sizeof u) && u[0]>16000 && u[1]==0);
+    assert(v1.s[2]==0 && v2.s[2]==0);
+    matrix_motion_voice(t,&v1,1,u);
+    assert(u[0]==0 && (uint32_t)v1.s[3]==step1);
+    matrix_motion_tick(t,CTL);
+    matrix_motion_voice(t,&v1,1,u);
+    matrix_motion_voice(t,&v2,1,z);
+    assert((uint32_t)v1.s[3]==2u*step1 && (uint32_t)v2.s[3]==step1);
+    assert(u[0]==0 && z[0]==0 && u[1]!=z[1]);
+    matrix_note_on(t,&v1);
+    matrix_motion_voice(t,&v1,1,u);
+    assert(!memcmp(u,z,sizeof u)); /* each new note starts at the configured phase */
+    assert(t->mx_phase[0]==2u*step0 && !t->mx_phase[1]);
+    matrix_motion_tick(other,CTL);
+    assert(other->mx_offset[0][0]==0 && other->mx_offset[0][1]==0);
+    song.g[G_CLOCK]=1; midi_beat_samples=18000;
+    assert(mx_motion_step(-5,CTL)==((uint64_t)CTL<<32)/18000);
+    midi_beat_samples=0;
+    b[MXM_PATH]=MX_PATH_OFF; a[MXM_PATH]=MX_PATH_OFF;
+    probe_result fixed=voice_probe(t,127,64,64,0,0,0,64*256,0,1);
+    a[MXM_PATH]=MX_PATH_ORBIT;
+    probe_result moved=voice_probe(t,127,64,64,0,0,0,64*256,0,1);
+    assert(fixed.energy && moved.energy && fixed.hash!=moved.hash);
+    b[MXM_PATH]=MX_PATH_WANDER;
+    assert(voice_probe(t,127,64,64,0,0,0,64*256,0,1).hash==moved.hash); /* muted B cannot alter A */
+    b[MXM_PATH]=MX_PATH_OFF; a[MXM_PATH]=MX_PATH_OFF;
+    assert(voice_probe(t,127,64,64,0,0,0,64*256,0,1).hash==fixed.hash);
+
+    /* Portable, reusable motion record carries no bank dependency. */
+    mxm_directory dir={0}; mx_motion_preset bad;
+    a[MXM_PATH]=MX_PATH_WANDER; a[MXM_SEED]=77; a[MXM_PHASE]=35;
+    a[MXM_RATE]=-5; a[MXM_ROT]=63;
+    assert(mxm_save(&dir,7,t,0,"WALK") && mxm_used(&dir,7));
+    assert(!mxm_used(&dir,0) && !mxm_used(&dir,8));
+    const mx_motion_preset saved=dir.record[7];
+    for(unsigned k=0;k<MXM_BYTES;++k) {
+        bad=saved; bad.b[k]^=1;
+        assert(!mxm_validate(bad.b,MXM_BYTES) && !mxm_apply(other,1,&bad));
+    }
+    assert(!mxm_validate(saved.b,MXM_BYTES-1));
+    bad=saved; bad.b[MXM_PARAM]=255;
+    mxp_put32(bad.b+MXM_CRC,~mx_crc_update(0xffffffffu,bad.b,MXM_CRC));
+    assert(!mxm_validate(bad.b,MXM_BYTES));
+    int16_t before[P_COUNT]; memcpy(before,other->p,sizeof before);
+    assert(mxm_load(&dir,7,other,1));
+    for(unsigned i=0;i<P_COUNT;++i) {
+        if(i>=P_MX_B_PATH && i<=P_MX_B_SEED) assert(other->p[i]==a[i-P_MX_B_PATH]);
+        else assert(other->p[i]==before[i]);
+    }
+    assert(!mxm_save(&dir,7,t,2,"BAD") && !memcmp(&saved,&dir.record[7],sizeof saved));
+    assert(mxp_restore(original.b,MXP_BYTES)==MXP_OK);
+    puts("MATRIX motion: 6 closed paths, seed, axis depth, independent clocks, note retrigger, external tempo, renderer and reusable MXM1 PASS");
 }
 
 /* Verify the real runtime settings are captured instead of preset IDs.
@@ -184,7 +282,7 @@ static void test_performance(void)
     fx_quality[0]=0; fx_quality[1]=1;
     cm_count=2;
     uint8_t cm[2][7]={{23,0x53,ENGI_MATRIX,P_LN10,4,9,127},
-                      {17,0x10,ENGI_MATRIX,P_E6,7,0,127}};
+                      {17,0x10,ENGI_MATRIX,P_MX_B_RATE,7,0,127}};
     memcpy(cm_rows,cm,sizeof cm);
     assert(mxp_capture(&saved,"TEST LIVE"));
     assert(mxp_validate(saved.b,sizeof saved.b)==MXP_OK);
@@ -245,7 +343,7 @@ static void test_performance(void)
     assert(!mxps_clear(&slots,4) && mxps_used(&slots,3));
     assert(mxp_restore(original.b,MXP_BYTES)==MXP_OK);
     puts("MATRIX project RAM directory: four slots, rename, failed overwrite rollback, recall and clear PASS");
-    printf("MXP1: %u-byte six-track live performance, CRC, invalid fields, bank identity and atomic rejection PASS\n",(unsigned)MXP_BYTES);
+    printf("MXP2: %u-byte six-track live performance, CRC, invalid fields, bank identity and atomic rejection PASS\n",(unsigned)MXP_BYTES);
 }
 
 /* A sound is independent of unrelated banks and track performance controls. */
@@ -332,7 +430,7 @@ static void test_sounds(void)
     assert(mxs_clear(&slots,31) && !mxs_used(&slots,31));
     assert(!mxs_clear(&slots,31) && !mxs_clear(&slots,32));
     assert(mxp_restore(original.b,MXP_BYTES)==MXP_OK);
-    printf("MXS1: %u-byte sound, %u RAM slots, independent bank dependencies, CRC and isolated recall PASS\n",
+    printf("MXS2: %u-byte sound, %u RAM slots, independent bank dependencies, CRC and isolated recall PASS\n",
            (unsigned)MXS_BYTES,(unsigned)MXS_SLOTS);
 }
 
@@ -396,7 +494,7 @@ int main(int argc,char **argv)
     }
     int status;
     assert(waitpid(child,&status,0)==child && WIFEXITED(status) && WEXITSTATUS(status)==0);
-    puts("Embedded MTR1 factory banks: startup bind, three immutable slots, four sounds PASS");
+    puts("Embedded MTR1 factory banks: startup bind, three immutable slots, six sounds PASS");
     matrix_blob files[3];
     uint8_t *bytes[3];
     for(unsigned i=0;i<3;++i) {
@@ -453,7 +551,7 @@ int main(int argc,char **argv)
             xy_found++;
         }
     }
-    assert(xy_found==1 && visible==6 && filters==1);
+    assert(xy_found==1 && visible==10 && filters==1);
     for(unsigned i=0;i<4;++i)
         assert(param_desc_of(ENGI_MATRIX,xy[i])->max==127);
     char slot_text[12];const char *unit;
@@ -472,6 +570,7 @@ int main(int argc,char **argv)
     for(unsigned i=0;i<NPART;++i) set_matrix(&trk[i],i%NELEM(MATRIX_PRESETS));
     test_performance();
     test_sounds();
+    test_matrix_motion();
     test_matrix_randomization();
     test_note_delay();
     assert(!render_half_available(&trk[0]) && !render_half_set(0,RATE_22K));

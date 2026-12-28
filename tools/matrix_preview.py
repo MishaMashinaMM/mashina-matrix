@@ -20,8 +20,8 @@ import matrix_link
 
 LOADER_REF = "a62e64c89900ccaf4d232723caae16bb0857c374"
 PRODUCT = "FM-1_950"
-VERSION = "v0.1-preview"
-FILENAME = "MASHINA-MATRIX-v0.1-preview.fwsc"
+VERSION = "v0.2-preview"
+FILENAME = "MASHINA-MATRIX-v0.2-preview.fwsc"
 APP_FIRST, APP_END, CAPACITY = 0x4000, 0x93000, 0x100000
 
 def audit_install(loader, package, flash_image, work):
@@ -120,7 +120,7 @@ def main():
         "Export your existing performance data, ensure a recovery firmware is available,\n"
         "and use MASHINA LOADER's same-device backup/dry-run/verification workflow.\n"
         "Cancel if the loader reports incompatibility or fails BACKUP MATCH OK.\n"
-        "MATRIX has three read-only 2x2 banks, four sounds, six tracks, and RAM-only saves.\n"
+        "MATRIX has three read-only 2x2 banks, six sounds, six tracks, dual XY motion and RAM-only saves.\n"
         "No USB bank import, permanent storage, restore-last or built-in update entry.\n"
         "Both chip write sets were checked in host simulation; only old-chip FM1 has prior\n"
         "physical installer verification. MATRIX sound/boot/USB hardware still untested.\n")
