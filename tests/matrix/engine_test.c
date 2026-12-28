@@ -291,6 +291,146 @@ static void test_portable_archives(void)
     free(o.data);
     puts("MXA1: portable sound, collection, performance; bank dedup, remap, silence, capacity, corruption and simulated NOR import PASS");
 }
+/* Keep backup fixtures small enough to exhaustively test every NOR
+ * operation under three failure modes, including a completed commit
+ * header whose program callback still reports failure. */
+typedef struct { test_bytes first,second; unsigned passes; } backup_changing;
+static int backup_changing_read(void *ctx,uint32_t off,uint8_t *dst,uint32_t n)
+{
+    backup_changing *c=ctx;
+    if(!off) ++c->passes;
+    return bytes_read(c->passes>=3?&c->second:&c->first,off,dst,n);
+}
+static void fixture_bank(unsigned i,const uint8_t *p,uint32_t n)
+{
+    assert(mx_bank_open(&matrix_banks[i],p,n));
+    matrix_bank_sizes[i]=n;matrix_bank_crcs[i]=~mx_crc_update(UINT32_MAX,p,n);
+}
+static void test_backup_journal(void)
+{
+    mx_performance original,live;
+    assert(mxp_capture(&original,"BEFORE BACKUP"));
+    mx_bank saved[8];uint32_t sizes[8],crcs[8];
+    memcpy(saved,matrix_banks,sizeof saved);memcpy(sizes,matrix_bank_sizes,sizeof sizes);
+    memcpy(crcs,matrix_bank_crcs,sizeof crcs);
+    memset(matrix_banks,0,sizeof matrix_banks);
+    memset(matrix_bank_sizes,0,sizeof matrix_bank_sizes);memset(matrix_bank_crcs,0,sizeof matrix_bank_crcs);
+    fixture_bank(0,matrix_factory_additive,sizeof matrix_factory_additive);
+    fixture_bank(3,matrix_factory_additive,sizeof matrix_factory_additive); /* alias */
+    fixture_bank(2,matrix_factory_formant,sizeof matrix_factory_formant); /* unreferenced bank */
+    for(unsigned i=0;i<NTRK;++i) {
+        trk[i].p[P_E0]=0;trk[i].p[P_E1]=i==5?7:3;
+    }
+    trk[0].p[P_MX_A_PATH]=MX_PATH_ORBIT;
+    assert(mxp_capture(&live,"LIVE EDIT"));
+    static mxp_slots stored;static mxs_directory sounds;static mxm_directory motions;
+    memset(&stored,0,sizeof stored);memset(&sounds,0,sizeof sounds);memset(&motions,0,sizeof motions);
+    assert(mxps_save(&stored,3,&live));
+    mx_sound sound;
+    assert(mxs_capture(&sound,&trk[0],"SOUND") && mxs_save(&sounds,31,&sound));
+    assert(mxm_save(&motions,7,&trk[0],0,"MOTION"));
+    mx_device device;mxd_init(&device);device.b[MXD_SCOPE]=1;device.b[MXD_USB]=5;
+    device.b[MXD_LOAD]=2;device.b[MXD_SLEEP]=4;
+    mxp_put32(device.b+MXD_FAVORITES,1u<<31);
+    unsigned cc=2;while(!ml_free_cc(cc))++cc;
+    device.b[MXD_LEARN]=128u|cc;device.b[MXD_LEARN+1]=5;
+    device.b[MXD_LEARN+2]=(uint8_t)mxp_index(P_MX_B_RATE);mxd_seal(&device);
+    assert(mxd_validate(&device));
+    mx_device duplicate=device;
+    memcpy(duplicate.b+MXD_LEARN+3,device.b+MXD_LEARN,3);mxd_seal(&duplicate);
+    assert(!mxd_validate(&duplicate));
+    archive_output old={malloc(65536),65536,0,0},newer={malloc(65536),65536,0,0};
+    assert(old.data && newer.data);
+    assert(mxb_export(&live,&stored,&sounds,&motions,&device,archive_write,&old)==MXA_OK);
+    assert(old.size==mxb_metadata_bytes(8,1u<<31,128)+2*sizeof matrix_factory_additive+4);
+    test_bytes first={old.data,old.size};mx_source src=bytes_source(&first);
+    mxb_info info;static mxb_state stage;
+    assert(mxb_open(&src,&info,&stage)==MXA_OK && stage.valid && mxb_stage_ready(&stage,&info));
+    assert(info.offsets[0]==info.offsets[3] && info.sizes[2] && !info.sizes[7]);
+    assert(stage.projects.used==8 && stage.sounds.used==(1u<<31) && info.motions==128);
+    assert(!memcmp(&stage.live,&live,sizeof live) && !memcmp(stage.device.b,device.b,MXD_BYTES));
+    assert(!memcmp(&stage.projects.record[3],&stored.record[3],sizeof live));
+    assert(!memcmp(stage.sounds.record[31].b,sound.b,MXS_BYTES));
+    assert(!memcmp(stage.motions.record[7].b,motions.record[7].b,MXM_BYTES));
+    unsigned offsets[]={0,8,10,MXB_BANKS+8,MXB_HEADER+MXP_CRC,
+        MXB_HEADER+MXP_BYTES+MXD_CRC,info.offsets[2]+20,old.size-1};
+    for(unsigned i=0;i<NELEM(offsets);++i) {
+        old.data[offsets[i]]^=1;
+        assert(mxb_open(&src,&info,&stage)==MXA_BAD && !stage.valid);
+        old.data[offsets[i]]^=1;
+    }
+    assert(mxb_open(&src,&info,&stage)==MXA_OK);
+    /* Re-sealed invalid preference never becomes staged state. */
+    mx_device bad=device;bad.b[MXD_USB]=6;mxd_seal(&bad);
+    memcpy(old.data+MXB_HEADER+MXP_BYTES,bad.b,MXD_BYTES);archive_reseal(&old);
+    assert(mxb_open(&src,&info,&stage)==MXA_BAD && !stage.valid);
+    memcpy(old.data+MXB_HEADER+MXP_BYTES,device.b,MXD_BYTES);archive_reseal(&old);
+    assert(mxb_open(&src,&info,&stage)==MXA_OK);
+    src.size--;assert(mxb_open(&src,&info,&stage)==MXA_BAD && !stage.valid);src.size++;
+
+    static test_nor nor,initial,trial;
+    nor_init(&nor);mx_storage store=nor_storage(&nor);mxj_snapshot snap,prior;
+    assert(mxj_mount(&store,&snap)==MX_STORE_EMPTY);
+    mx_storage tiny=store;tiny.arena_bytes=2*MX_STORE_SECTOR;
+    assert(mxj_replace(&tiny,&src,&snap)==MX_STORE_FULL && !nor.ops);
+    assert(mxj_replace(&store,&src,&prior)==MX_STORE_OK && prior.generation==1);
+    initial=nor;initial.ops=initial.reads=0;
+    /* New generation changes actual bank bytes AND live and device state. */
+    fixture_bank(2,matrix_factory_fm,sizeof matrix_factory_fm);
+    trk[0].p[P_E4]=17;assert(mxp_capture(&live,"NEW LIVE"));
+    device.b[MXD_SLEEP]=1;mxd_seal(&device);
+    assert(mxb_export(&live,&stored,&sounds,&motions,&device,archive_write,&newer)==MXA_OK);
+    assert(newer.size==old.size);
+    test_bytes second={newer.data,newer.size};mx_source next=bytes_source(&second);
+    uint32_t before=nor.ops;
+    assert(mxj_replace(&store,&next,&snap)==MX_STORE_OK && snap.generation==2);
+    unsigned operations=nor.ops-before;
+    uint32_t newcrc=snap.crc;
+    assert(newcrc!=prior.crc && operations>2);
+    matrix_blob banks[8];mxj_snapshot forged=snap;forged.generation++;
+    assert(mxj_stage(&store,&forged,&info,&stage,banks)==MXA_BAD && !stage.valid);
+    assert(mxj_stage(&store,&snap,&info,&stage,banks)==MXA_OK);
+    assert(stage.valid && !memcmp(stage.live.b,live.b,MXP_BYTES));
+    assert(banks[0].bytes==banks[3].bytes && !banks[7].bytes);
+    assert(banks[2].length==sizeof matrix_factory_fm &&
+           !memcmp(banks[2].bytes,matrix_factory_fm,banks[2].length));
+    assert(mxb_stage_ready(&stage,&info));
+    /* Neither generation is damaged by any deterministic interruption. */
+    for(unsigned mode=0;mode<3;++mode) for(unsigned cut=1;cut<=operations;++cut) {
+        trial=initial;trial.cut=cut;trial.partial=(int)mode;
+        mx_storage ts=nor_storage(&trial);mx_status rc=mxj_replace(&ts,&next,&snap);
+        assert(rc!=MX_STORE_OK);
+        trial.cut=0;assert(mxj_mount(&ts,&snap)==MX_STORE_OK);
+        assert((snap.generation==1 && snap.crc==prior.crc) ||
+               (snap.generation==2 && snap.crc==newcrc && cut==operations));
+    }
+    /* A different, completely valid backup at the programming pass is not
+       the validated source and may not become the new committed state. */
+    trial=initial;mx_storage ts=nor_storage(&trial);
+    backup_changing change={first,second,0};mx_source changing={backup_changing_read,&change,old.size};
+    assert(mxj_replace(&ts,&changing,&snap)==MX_STORE_INVALID);
+    assert(mxj_mount(&ts,&snap)==MX_STORE_OK && snap.generation==1 && snap.crc==prior.crc);
+    trial=initial;trial.fail_read=1;
+    assert(mxj_replace(&ts,&next,&snap)==MX_STORE_IO && !trial.ops);
+
+    /* A corrupt newest generation falls back to the complete prior copy. */
+    nor.data[store.arena_bytes+MX_STORE_SECTOR+MXB_HEADER+3]^=1;
+    assert(mxj_mount(&store,&snap)==MX_STORE_OK && snap.generation==1 && snap.crc==prior.crc);
+    assert(mxj_stage(&store,&snap,&info,&stage,banks)==MXA_OK);
+    assert(!mxb_stage_ready(&stage,&info)); /* different current bank identity */
+    /* Host-only rebind at a stopped boundary, no persistent views in audio. */
+    memset(matrix_banks,0,sizeof matrix_banks);
+    memset(matrix_bank_sizes,0,sizeof matrix_bank_sizes);memset(matrix_bank_crcs,0,sizeof matrix_bank_crcs);
+    for(unsigned i=0;i<8;++i) if(banks[i].bytes) fixture_bank(i,banks[i].bytes,(uint32_t)banks[i].length);
+    assert(mxb_stage_ready(&stage,&info));
+    assert(mxp_restore(stage.live.b,MXP_BYTES)==MXP_OK);
+    assert(trk[0].p[P_MX_A_PATH]==MX_PATH_ORBIT);
+    memcpy(matrix_banks,saved,sizeof saved);memcpy(matrix_bank_sizes,sizes,sizeof sizes);
+    memcpy(matrix_bank_crcs,crcs,sizeof crcs);assert(mxp_restore(original.b,MXP_BYTES)==MXP_OK);
+    free(old.data);free(newer.data);
+    printf("MXB1/MXD1 complete state, dedup, staging and MXJ1 %u interrupted writes, source substitution and recovery PASS\n",3u*operations);
+}
+
 static void test_matrix_motion(void)
 {
     mx_performance original;
@@ -705,6 +845,7 @@ int main(int argc,char **argv)
     test_performance();
     test_sounds();
     test_portable_archives();
+    test_backup_journal();
     test_matrix_motion();
     test_matrix_randomization();
     test_note_delay();

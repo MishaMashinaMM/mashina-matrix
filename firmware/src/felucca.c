@@ -187,6 +187,8 @@
 #include "matrix/matrix_sound.c"
 #include "matrix/matrix_motion_preset.c"
 #include "matrix/matrix_archive.c"
+#include "matrix/matrix_backup.c"
+#include "matrix/matrix_journal.c"
 #include "audio.c"
 
 /* -------------------------------------------------------------- UI --- */
@@ -218,6 +220,7 @@
 #include "mashina_ble.h"
 #endif
 #include "project.c"
+#include "matrix/matrix_backup_runtime.c"
 #if FELUCCA_OTA
 #include "ota.c"
 #include "ota_hw.c"

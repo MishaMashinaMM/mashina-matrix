@@ -5,8 +5,8 @@ individual sounds (.MXS), sound collections (.MXC), and six-track
 performances (.MXP). It is **not yet a USB feature on the FM1**.
 The RAM record formats remain MXS2, MXP2 and MXM1. Matrix bank files
 remain MTR1 (.MTX); standalone motion records are MXM1 (.MXM).
-A complete .MXB device backup is a separate future container, including
-live state, saved projects/sounds/motions, all banks and device settings.
+A complete .MXB device backup is the separate [MXB1 container](MATRIX-BACKUP.md), including
+live state, saved projects/sounds/motions, all banks and musical device settings.
 
 ## Wire format
 
