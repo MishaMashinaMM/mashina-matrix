@@ -46,8 +46,9 @@ static uint32_t sf_next(sqfat_t *f,uint32_t c){
 }
 static uint32_t sf_lba(sqfat_t *f,uint32_t c){return f->data+(c-2)*f->spc;}
 static uint32_t sf_checksum(const uint8_t *e){uint8_t s=0;for(unsigned i=0;i<11;i++)s=(uint8_t)(((s&1)?128:0)+(s>>1)+e[i]);return s;}
-/* Scan one directory for the named folder or for its .MFB files. */
-static int sf_scan(sqfat_t *f,uint32_t c,sqfat_named_t *named,uint32_t cap,uint32_t *count,uint32_t *folder){
+/* Scan one directory for a named folder or named files with a four-byte extension. */
+static int sf_scan_query(sqfat_t *f,uint32_t c,sqfat_named_t *named,uint32_t cap,uint32_t *count,uint32_t *folder,
+                         const char *long_folder,unsigned folder_len,const char *short_folder,const char *ext){
     static const uint8_t at[13]={1,3,5,7,9,14,16,18,20,22,24,28,30};
     char name[261];uint32_t ord=0,sum=256,steps=0;memset(name,0,sizeof name);
     *count=0;if(folder)*folder=0;
@@ -68,7 +69,7 @@ static int sf_scan(sqfat_t *f,uint32_t c,sqfat_named_t *named,uint32_t cap,uint3
                 uint32_t clu=((sf_le(e+20,2)<<16)|sf_le(e+26,2))&0x0fffffff;
                 if(!(e[11]&0x0e)&&sf_cluster(f,clu)){
                     int lfn=!ord&&sum==sf_checksum(e);
-                    if(folder&&(e[11]&16)&&((lfn&&!memcmp(name,"MASHINA",sizeof("MASHINA")))||(!lfn&&!memcmp(e,"MASHINA    ",11)))){
+                    if(folder&&(e[11]&16)&&((lfn&&!memcmp(name,long_folder,folder_len+1u))||(!lfn&&!memcmp(e,short_folder,11)))){
                         if(*folder)return -2;
                         *folder=clu;
                     }else if(named&&!(e[11]&16)){
@@ -78,7 +79,7 @@ static int sf_scan(sqfat_t *f,uint32_t c,sqfat_named_t *named,uint32_t cap,uint3
                             if(e[8]!=' '){name[j++]='.';for(unsigned i=8;i<11&&e[i]!=' ';i++)name[j++]=(char)e[i];}
                         }
                         unsigned n=0;while(n<260&&name[n])n++;
-                        if(n>4&&!memcmp(name+n-4,".MFB",4)){
+                        if(n>4&&!memcmp(name+n-4,ext,4)){
                             if(*count==cap)return -3;
                             sqfat_named_t item={clu,sf_le(e+28,4),{0}};
                             unsigned z=n-4;if(z>=sizeof item.name)z=sizeof item.name-1;
@@ -95,6 +96,10 @@ static int sf_scan(sqfat_t *f,uint32_t c,sqfat_named_t *named,uint32_t cap,uint3
         }
         c=sf_next(f,c);if(c>=0x0ffffff8u)return 0;
     }return -1;
+}
+/* Keep the existing MASHINA full-backup browser unchanged. */
+static int sf_scan(sqfat_t *f,uint32_t c,sqfat_named_t *named,uint32_t cap,uint32_t *count,uint32_t *folder){
+    return sf_scan_query(f,c,named,cap,count,folder,"MASHINA",7,"MASHINA    ",".MFB");
 }
 static int sf_named_folder(sqfat_t *f,uint32_t *folder){
     uint32_t count;return sf_scan(f,f->root,0,0,&count,folder);

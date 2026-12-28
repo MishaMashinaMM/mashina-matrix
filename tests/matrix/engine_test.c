@@ -6,6 +6,8 @@
 #include "../hostsim.c"
 #undef main
 #include <assert.h>
+#include "nor_fixture.h"
+static test_nor resident;
 
 static uint8_t *read_bank(const char *path,size_t *size)
 {
@@ -117,7 +119,22 @@ int main(int argc,char **argv)
     assert(!matrix_bind_banks(files,3));
     assert(!matrix_banks_bound && matrix_get_bank(0)==0);
     bytes[1][20]^=1;
-    assert(matrix_bind_banks(files,3));
+    nor_init(&resident);
+    mx_storage store=nor_storage(&resident);
+    mx_source set[MX_STORE_SLOTS]={{0}};
+    test_bytes input[3];
+    for(unsigned i=0;i<3;++i) {
+        input[i]=(test_bytes){bytes[i],(uint32_t)files[i].length};
+        set[i]=bytes_source(&input[i]);
+    }
+    mx_snapshot snap;
+    assert(mx_store_replace(&store,set,&snap)==MX_STORE_OK);
+    /* Simulate disconnect: free every input before mounting and rendering. */
+    for(unsigned i=0;i<3;++i) { free(bytes[i]);input[i].p=0;files[i]=(matrix_blob){0}; }
+    unsigned storage_ops=resident.ops;
+    assert(matrix_bind_resident(&store));
+    unsigned storage_reads=resident.reads;
+    assert(!matrix_bind_resident(&store));
     assert(!matrix_bind_banks(files,3)); /* cannot replace under sounding voices */
     assert(matrix_get_bank(7)->payload==0);
     assert(eng_ok(ENGI_MATRIX) && eng_vis(eng_rank(ENGI_MATRIX))==ENGI_MATRIX);
@@ -232,6 +249,7 @@ int main(int argc,char **argv)
     assert(!active_count());
     assert(render(64)>0); /* live FX tails after the voice released */
     printf("MATRIX integrated: 6 MIDI tracks, 12 host voices, per-voice velocity/LFO modulation, bank switching, independent oscillators, filter, ADSR, stereo/FX buses, FULL guard PASS\n");
-    for(unsigned i=0;i<3;++i) free(bytes[i]); /* after all rendering ends */
+    assert(resident.ops==storage_ops && resident.reads==storage_reads);
+    puts("Resident source disconnect and zero storage I/O during rendering PASS");
     return 0;
 }

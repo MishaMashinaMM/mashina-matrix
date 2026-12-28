@@ -41,6 +41,15 @@ typedef struct { mx_osc osc[2]; } mx_voice;
  * Returns 1 on success, 0 on failure; clears output on failure. */
 int mx_bank_open(mx_bank *bank, const void *bytes, size_t length);
 
+/* Replayable source: 0 on successful read, nonzero on I/O failure.
+ * A read at offset zero starts a new pass. */
+typedef int (*mx_read_fn)(void *ctx, uint32_t off, uint8_t *dst, uint32_t n);
+typedef struct { mx_read_fn read; void *ctx; uint32_t size; } mx_source;
+/* Validation in bounded RAM: 1 valid, 0 malformed, -1 read error.
+ * crc, when non-null, identifies the validated MTR1 content. */
+int mx_bank_verify(const mx_source *source, uint32_t *crc);
+uint32_t mx_crc_update(uint32_t crc, const uint8_t *p, size_t n);
+
 /* Prepare once per voice/control block; x,y are Q15 [0,32768].
  * phase_step is an unsigned Q0.32 cycles per output sample.
  * Returns 1 if audible, 0 for invalid bank or pitch above supported band. */

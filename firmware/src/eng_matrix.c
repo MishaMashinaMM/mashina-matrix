@@ -5,8 +5,9 @@
  * No firmware storage writes or USB calls. Unity build, after dsp/analog.
  */
 #include "matrix/matrix.c"
+#include "matrix/matrix_store.c"
 
-#define MATRIX_BANK_SLOTS 8u
+#define MATRIX_BANK_SLOTS MX_STORE_SLOTS
 typedef struct { const void *bytes; size_t length; } matrix_blob;
 static mx_bank matrix_banks[MATRIX_BANK_SLOTS];
 static uint8_t matrix_banks_bound;
@@ -30,6 +31,22 @@ static int matrix_bind_banks(const matrix_blob *blobs, unsigned count)
     for (unsigned i = 0; i < MATRIX_BANK_SLOTS; ++i) matrix_banks[i] = checked[i];
     matrix_banks_bound = 1;
     return 1;
+}
+
+/* Mount verified resident bytes at a startup/quiesced lifetime boundary.
+ * No file handle, USB pointer or mutable storage is retained by the DSP. */
+static int matrix_bind_resident(const mx_storage *store)
+{
+    mx_snapshot snap;
+    if (matrix_banks_bound || mx_store_mount(store,&snap)!=MX_STORE_OK) return 0;
+    matrix_blob blobs[MATRIX_BANK_SLOTS]={{0}};
+    for (unsigned i=0;i<MATRIX_BANK_SLOTS;++i) {
+        uint32_t size=0;
+        const uint8_t *bytes=mx_store_view(store,&snap,i,&size);
+        if (snap.slots[i].size && (!bytes || size!=snap.slots[i].size)) return 0;
+        blobs[i]=(matrix_blob){bytes,size};
+    }
+    return matrix_bind_banks(blobs,MATRIX_BANK_SLOTS);
 }
 
 static const mx_bank *matrix_get_bank(unsigned slot)

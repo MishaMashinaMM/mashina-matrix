@@ -54,3 +54,7 @@ Native tests compile under C11 with strict compiler warnings and UBSan. They che
 
 MATRIX is appended as experimental engine ID 21 under MASHINA_MATRIX_DEV; existing IDs and the default engine table remain unchanged. See [MATRIX-ENGINE.md](MATRIX-ENGINE.md) for the controls, startup bank binding, FULL-only dispatch and integration test coverage. No physical flash partition, project codec, USB descriptor, or production target build identity is changed in this stage. Device packaging is still blocked.
 
+
+## Stage 3 resident data
+
+The portable A/B store uses a distinct MXR1 metadata format and validates each MTR1 bank without buffering its payload. The read-only FAT32 adapter finds banks in /MATRIX and can replace one slot or the complete selected set. The native engine mounts immutable resident bytes after input sources are removed. See [storage design, capacity and hardware gate](MATRIX-STORAGE.md). No real-device write path is enabled.

@@ -47,8 +47,7 @@ buffers. All supplied nonempty buffers must validate before any is published.
 A failed bind publishes nothing; a successful bind cannot be replaced during
 that audio session. The owning code must keep buffers alive and immutable.
 No bank decoding, heap allocation, USB, filesystem calls or CRC occur in
-the voice renderer. The fixture loads three generated bank files into
-resident host memory before playing. The eventual FM1 adapter will need
+the voice renderer. The fixture commits three generated bank files to simulated resident NOR, frees the source buffers, and mounts the verified memory-mapped bytes before playing. It confirms that the storage driver is never called during rendering. The eventual FM1 adapter will need
 validated internal flash/RAM geometry, a safe publish/stop protocol and
 USB host-to-device restoration. No FM1 storage layout or USB descriptor has
 been changed.

@@ -9,7 +9,7 @@ static uint32_t mx_read32(const uint8_t *p)
            ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
-static uint32_t matrix_crc32_update(uint32_t crc, const uint8_t *p, size_t n)
+uint32_t mx_crc_update(uint32_t crc, const uint8_t *p, size_t n)
 {
     while (n--) {
         crc ^= *p++;
@@ -19,19 +19,45 @@ static uint32_t matrix_crc32_update(uint32_t crc, const uint8_t *p, size_t n)
     return crc;
 }
 
+static int mx_header_valid(const uint8_t *p, size_t length)
+{
+    if (p[0] != 'M' || p[1] != 'T' || p[2] != 'R' || p[3] != '1' ||
+        p[4] < 2 || p[4] > MX_MAX_AXIS || p[5] < 2 || p[5] > MX_MAX_AXIS ||
+        p[6] != MX_TABLE_BITS || p[7] != MX_LEVELS) return 0;
+    uint32_t expected = (uint32_t)p[4] * p[5] * MX_LEVELS * MX_TABLE_SAMPLES * 2u;
+    return mx_read32(p + 8) == expected && length == MX_HEADER_BYTES + expected;
+}
+
+int mx_bank_verify(const mx_source *source, uint32_t *result)
+{
+    uint8_t buf[256];
+    if (!source || !source->read || source->size < MX_HEADER_BYTES ||
+        source->size > MX_HEADER_BYTES + MX_MAX_PAYLOAD) return 0;
+    if (source->read(source->ctx, 0, buf, MX_HEADER_BYTES)) return -1;
+    if (!mx_header_valid(buf, source->size)) return 0;
+    uint32_t expected = mx_read32(buf + 12);
+    uint32_t crc = mx_crc_update(UINT32_MAX, buf, 12);
+    for (uint32_t off = MX_HEADER_BYTES; off < source->size;) {
+        uint32_t n = source->size - off;
+        if (n > sizeof buf) n = sizeof buf;
+        if (source->read(source->ctx, off, buf, n)) return -1;
+        crc = mx_crc_update(crc, buf, n);
+        off += n;
+    }
+    if (~crc != expected) return 0;
+    if (result) *result = expected;
+    return 1;
+}
+
 int mx_bank_open(mx_bank *bank, const void *bytes, size_t length)
 {
     if (!bank) return 0;
     *bank = (mx_bank){0};
     if (!bytes || length < MX_HEADER_BYTES) return 0;
     const uint8_t *p = bytes;
-    if (p[0] != 'M' || p[1] != 'T' || p[2] != 'R' || p[3] != '1' ||
-        p[4] < 2 || p[4] > MX_MAX_AXIS || p[5] < 2 || p[5] > MX_MAX_AXIS ||
-        p[6] != MX_TABLE_BITS || p[7] != MX_LEVELS) return 0;
-    uint32_t expected = (uint32_t)p[4] * p[5] * MX_LEVELS * MX_TABLE_SAMPLES * 2u;
-    if (mx_read32(p + 8) != expected || length != MX_HEADER_BYTES + expected) return 0;
-    uint32_t crc = matrix_crc32_update(UINT32_MAX, p, 12);
-    crc = ~matrix_crc32_update(crc, p + MX_HEADER_BYTES, expected);
+    if (!mx_header_valid(p, length)) return 0;
+    uint32_t crc = mx_crc_update(UINT32_MAX, p, 12);
+    crc = ~mx_crc_update(crc, p + MX_HEADER_BYTES, length - MX_HEADER_BYTES);
     if (crc != mx_read32(p + 12)) return 0;
     bank->width = p[4];
     bank->height = p[5];

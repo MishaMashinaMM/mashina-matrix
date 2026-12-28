@@ -2,7 +2,7 @@
 
 M-VAVE FM1 custom firmware for a USB-expandable, two-dimensional morphing wavetable synth.
 
-**Development status: Stage 2 — MATRIX integrated into MASHINA's real voice, MIDI and mixer engine in the native simulator. Not installable FM1 firmware.** No device image, installer, emulator or release is published. The engine is opt-in using `MASHINA_MATRIX_DEV=1`; default inherited builds remain unchanged and device packaging stays blocked.
+**Development status: Stage 3 — native MATRIX engine with a persistent resident bank store and FAT32 import adapter. Not installable FM1 firmware.** No device image, installer, emulator or release is published. The engine is opt-in using `MASHINA_MATRIX_DEV=1`; default inherited builds remain unchanged and device packaging stays blocked.
 
 ## Concept
 
@@ -22,11 +22,16 @@ USB is a **load/backup medium, not a real-time playback dependency**. The intend
 - Continuous morph, mixer and bank-selection crossfades over the audio control block; smooth safe pitch-band transitions.
 - Real native integration tests: six receive channels, twelve simulated simultaneous voices under a deliberately increased host-only governor allowance, per-voice velocity and LFO modulation, bank switching, stereo/FX sends and release. This does not establish FM1 polyphony or CPU cost.
 
+- Resident storage with eight logical bank slots, verified individual and complete-set imports, and transactional A/B generations. A failed import cannot erase the currently committed generation.
+- Read-only FAT32 discovery of .MTX files in the /MATRIX folder, streamed validation, exact cluster-chain checks, and recovery from interrupted writes (simulated NOR).
+- Integrated native playback from the resident store after all source buffers are freed; rendering performs zero storage-driver or USB reads.
+
 Try the tests on a computer:
 
 ```sh
 bash tests/matrix/run.sh
 bash tests/matrix/run_engine.sh
+bash tests/matrix/run_storage.sh
 python3 tools/matrix_generate.py fm build/matrix/FM.MTX --width 4 --height 4
 ```
 
@@ -35,11 +40,11 @@ The generated file is a development format, **not yet supported by any installab
 ## Next stages
 
 1. Integrated six-track native voice rendering (complete for Stage 2; FULL only, target timing and reduced-rate dispatch are pending).
-2. Design and verify a dedicated flash layout, bank directory and reliable import/backup/restore with distinct MATRIX identity. Do not reuse an unverified MASHINA or SAMPLER partition.
+2. Resident bank store and read-only USB import adapter (Stage 3 complete in native tests). Next: dedicate and verify the actual FM1 flash layout, target identity and low-level flash adapter. Full performance backup/restore is still pending. Do not reuse unverified MASHINA or SAMPLER partitions.
 3. Implement dedicated FM1 matrix editing screens, full project recall, verified USB host-to-device transition and USB audio. Native modulation is already integrated.
 4. Validate physical FM1 models including SUM1, measure polyphony and memory budgets, then create the MATRIX-specific emulator, Web Library, generator and installer.
 
-See [architecture and format](docs/MATRIX-ARCHITECTURE.md), [native engine and controls](docs/MATRIX-ENGINE.md), and [building/testing](BUILDING.md).
+See [architecture and format](docs/MATRIX-ARCHITECTURE.md), [native engine and controls](docs/MATRIX-ENGINE.md), [resident storage and import](docs/MATRIX-STORAGE.md), and [building/testing](BUILDING.md).
 
 ## Source foundation and credits
 

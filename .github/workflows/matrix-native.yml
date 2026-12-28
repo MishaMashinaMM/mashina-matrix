@@ -16,5 +16,7 @@ jobs:
           python-version: '3.12'
       - name: Run native oscillator and spectral tests
         run: bash tests/matrix/run.sh
+      - name: Fault-injected resident storage and FAT32 import tests
+        run: bash tests/matrix/run_storage.sh
       - name: Run six-track MATRIX engine integration tests
         run: bash tests/matrix/run_engine.sh
