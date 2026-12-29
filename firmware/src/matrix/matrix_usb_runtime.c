@@ -172,11 +172,11 @@ static const char *mxusb_import_partial(const mx_source *input,const char *name,
     usb_ui_card(43,name,1);
     char dest[32];const char *detail="REPLACES LIVE PROJECT";
     if(kind==MXU_SOUND) {
-        str_cpy(dest,"REPLACE SOUND SLOT ",sizeof dest);fmt_int(dest+19,matrix_usb_slot+1);
+        str_cpy(dest,up_used(matrix_usb_slot)?"REPLACES SOUND SLOT ":"LOADS INTO SOUND SLOT ",sizeof dest);fmt_int(dest+str_len(dest),matrix_usb_slot+1);
         detail=dest;
     } else if(kind==MXU_COLLECTION)detail="REPLACES SOUND LIBRARY";
     else if(kind==MXU_MOTION) {
-        str_cpy(dest,"REPLACE MOTION SLOT ",sizeof dest);fmt_int(dest+20,matrix_usb_slot+1);
+        str_cpy(dest,mxm_used(&matrix_motion_library,matrix_usb_slot)?"REPLACES MOTION SLOT ":"LOADS INTO MOTION SLOT ",sizeof dest);fmt_int(dest+str_len(dest),matrix_usb_slot+1);
         detail=dest;
     } else if(kind==MXU_BANK) {
         str_cpy(dest,"MATRIX SLOT ",sizeof dest);fmt_int(dest+12,bank+1);
@@ -222,7 +222,7 @@ static const char *mxusb_browse(sqfat_t *fat,unsigned action,unsigned kind)
         char name[9];
         if(!mxusb_name(name,mxusb_default[kind]))return "CANCELLED";
         usb_ui_header(kind==MXU_BACKUP?"SAVE BACKUP":"SAVE FILE","USB STORAGE");
-        usb_ui_card(43,name,1);usb_ui_card(84,"REPLACE SAME USB NAME",0);
+        usb_ui_card(43,name,1);usb_ui_card(84,"REPLACES IF NAME EXISTS",0);
         usb_ui_card(136,"DO NOT UNPLUG",0);usb_ui_footer("OCT- CANCEL","OCT+ SAVE");
         if(!mxusb_yes())return "CANCELLED";
         usb_ui_busy("SAVING FILE",0);
@@ -324,9 +324,9 @@ static void matrix_usb_service(void)
     }
     fm1_usb_host_off();
     usb_ui_header("USB STORAGE","EXIT HOST MODE");
-    usb_ui_card(60,msg,1);usb_ui_card(118,"UNPLUG USB ADAPTER",0);
+    usb_ui_card(60,msg,1);usb_ui_card(118,"YOU MAY UNPLUG ADAPTER",0);
     usb_ui_footer("OCT- CONTINUE","OCT+ CONTINUE");
-    (void)mxusb_yes(); /* either button acknowledges physical unplug */
+    (void)mxusb_yes(); /* either button continues; unplugging is optional after host-off */
     irq=motion_guard();
     usb.detached=0;usb.replug=1;
 #if FELUCCA_UART

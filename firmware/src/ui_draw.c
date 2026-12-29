@@ -788,11 +788,11 @@ static void draw_eq_vertical_cell(uint32_t c,const char *label,const char *val,c
 
 #endif
 static void draw_engine_grid_cell(uint32_t c, const char *label, const char *val,
-                                 uint16_t vc, int32_t ratio, int hot)
+                                 const char *detail, uint16_t vc, int32_t ratio, int hot)
 {
     uint32_t sig;
     if (c >= 4u) return;
-    sig = str_hash(str_hash(2166136261u, label), val);
+    sig = str_hash(str_hash(str_hash(2166136261u, label), val),detail);
     sig ^= (uint32_t)vc * 0x9e3779b9u;
     sig = (sig ^ (uint32_t)ratio) * 16777619u;
     sig = (sig ^ (uint32_t)hot) * 16777619u;
@@ -840,6 +840,7 @@ static void draw_engine_grid_cell(uint32_t c, const char *label, const char *val
     if (ink_w(vf, val) > w - 8) vf = &AF_M;
     if (ink_w(vf, val) > w - 8) vf = &AF_S;
     cv_text_in(4, vf == &AF_N ? 28 : vf == &AF_V ? 35 : 38, w - 8, vf, val, vc == T_DIM ? T_DIM : T_VALUE, T_SURF);
+    if(detail[0])cv_text_in(4,73,w-8,&AF_S,detail,T_TEXT,T_SURF);
     if (ratio >= 0) {
         int32_t n = clamp(ratio, 0, 1000) * (w - 12) / 1000;
         cv_rect(6, 82, w - 12, 4, RGB(58, 58, 58));
@@ -896,7 +897,7 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
             draw_eq_vertical_cell(c,label,val,unit,vc,ratio,hot,named,0);
         else
 #endif
-            draw_engine_grid_cell(c, label, val, vc, ratio, hot);
+            draw_engine_grid_cell(c,label,val,(!ui.home && PAGES[ui.page].graph==GR_MXB)?unit:"",vc,ratio,hot);
         return;
     }
     fmt_named = 0;                                      /* (params.c: a name, for this card only) */
@@ -2009,25 +2010,29 @@ static void draw_columns(void)
     }
 #if MASHINA_MATRIX_PERSIST_PREVIEW
     if(cur_page()->graph==GR_MXB) {
-        unsigned kind=matrix_usb_page_kind();
-        if(kind==MXU_SOUND) {
-            fmt_int(val,clamp(matrix_usb_track,0,(int32_t)trk_live-1)+1);draw_column(0,"TRACK",val,"LIVE SOUND",T_VALUE,-1,ICON_NONE);
-            fmt_int(val,matrix_usb_sound_slot+1);draw_column(1,"LOAD SLOT",val,
-                up_used(matrix_usb_sound_slot)?"USED":"EMPTY",T_VALUE,-1,ICON_NONE);
-        } else if(kind==MXU_MOTION) {
-            fmt_int(val,clamp(matrix_usb_track,0,(int32_t)trk_live-1)+1);
-            char tlabel[16]="TRACK ";str_cpy(tlabel+6,val,sizeof tlabel-6);
-            draw_column(0,tlabel,matrix_usb_motion_lane?"B":"A","OSC / ALGO TRK",T_VALUE,-1,ICON_NONE);
-            fmt_int(val,matrix_usb_motion_slot+1);draw_column(1,"LOAD SLOT",val,
-                mxm_used(&matrix_motion_library,matrix_usb_motion_slot)?"USED":"EMPTY",T_VALUE,-1,ICON_NONE);
+        static const char *const types[MXU_COUNT]={"BACKUP","SOUND","SET","PROJECT","MATRIX","MOTION"};
+        static const char *const exts[MXU_COUNT]={".MXB",".MXS",".MXC",".MXP",".MXT",".MXM"};
+        unsigned kind=matrix_usb_ui.kind,slot=mxu_ui_slot(&matrix_usb_ui);
+        draw_column(0,"FILE TYPE",types[kind],exts[kind],T_VALUE,-1,ICON_NONE);
+        if(kind==MXU_SOUND || kind==MXU_MOTION) {
+            char track_label[24]="ALGORITHM: T";
+            fmt_int(track_label+str_len(track_label),mxu_ui_track(&matrix_usb_ui,trk_live)+1);
+            unsigned used;
+            if(kind==MXU_MOTION) {
+                val[0]=mxu_ui_lane(&matrix_usb_ui)?'B':'A';fmt_int(val+1,slot+1);
+                used=mxm_used(&matrix_motion_library,slot);
+            } else {
+                fmt_int(val,slot+1);used=up_used(slot);
+            }
+            str_cpy(val+str_len(val),used?" USED":" EMPTY",sizeof val-str_len(val));
+            draw_column(1,kind==MXU_MOTION?"OSC / SLOT":"LOAD SLOT",val,track_label,T_VALUE,-1,ICON_NONE);
         } else if(kind==MXU_BANK) {
-            fmt_int(val,matrix_usb_bank_slot+1);draw_column(0,"SAVE BANK",val,
-                matrix_bank_sizes[matrix_usb_bank_slot]?"USED":"EMPTY",T_VALUE,-1,ICON_NONE);
-            draw_column(1,"LOAD","AUTO SLOT","FREE / MATCH",T_VALUE,-1,ICON_NONE);
+            fmt_int(val,slot+1);
+            str_cpy(val+str_len(val),matrix_bank_sizes[slot]?" USED":" EMPTY",sizeof val-str_len(val));
+            draw_column(1,"SAVE BANK",val,"LOAD: AUTO SLOT",T_VALUE,-1,ICON_NONE);
         } else {
-            const char *type=kind==MXU_BACKUP?"FULL MXB":kind==MXU_COLLECTION?"SOUNDS MXC":"LIVE MXP";
-            draw_column(0,"ARCHIVE",type,"",T_VALUE,-1,ICON_NONE);
-            draw_column(1,"STORAGE","USB","",T_VALUE,-1,ICON_NONE);
+            const char *scope=kind==MXU_BACKUP?"ALL DATA":kind==MXU_COLLECTION?"ALL SOUNDS":"LIVE STATE";
+            draw_column(1,"SCOPE",scope,"",T_VALUE,-1,ICON_NONE);
         }
         draw_act_column(2,"LOAD",T_THEME,ICON_AUTO);
         draw_act_column(3,"SAVE",T_THEME,ICON_AUTO);

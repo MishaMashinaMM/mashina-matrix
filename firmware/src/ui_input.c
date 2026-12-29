@@ -1386,18 +1386,8 @@ static void edit_param(uint32_t slot, int32_t steps)
     }
 #if MASHINA_MATRIX_PERSIST_PREVIEW
     if(pg->graph==GR_MXB && slot<2u) {
-        unsigned kind=matrix_usb_page_kind();
-        if(kind==MXU_SOUND && slot==0u)
-            matrix_usb_track=(uint8_t)clamp((int32_t)matrix_usb_track+steps,0,(int32_t)trk_live-1);
-        if(kind==MXU_SOUND && slot==1u)
-            matrix_usb_sound_slot=(uint8_t)clamp((int32_t)matrix_usb_sound_slot+steps,0,MXS_SLOTS-1);
-        if(kind==MXU_BANK && slot==0u)
-            matrix_usb_bank_slot=(uint8_t)clamp((int32_t)matrix_usb_bank_slot+steps,0,MXA_MAX_BANKS-1);
-        if(kind==MXU_MOTION) {
-            if(slot==0u)matrix_usb_motion_lane=(uint8_t)clamp((int32_t)matrix_usb_motion_lane+steps,0,1);
-            else matrix_usb_motion_slot=(uint8_t)clamp((int32_t)matrix_usb_motion_slot+steps,0,MXM_SLOTS-1);
-        }
-        ui.act=0;return;
+        if(mxu_ui_turn(&matrix_usb_ui,slot,steps,trk_live))ui.act=0;
+        return;
     }
 #endif
     if(pg->graph==GR_MXM && slot<2u) {
@@ -1535,10 +1525,10 @@ static void act_do(void)
     if(cur_page()->graph==GR_MXB) {
         ui.act=0;
         if(c==2u || c==3u) {
-            matrix_usb_kind=(uint8_t)matrix_usb_page_kind();
-            matrix_usb_track=(uint8_t)clamp(matrix_usb_track,0,(int32_t)trk_live-1);matrix_usb_lane=matrix_usb_motion_lane;
-            matrix_usb_slot=matrix_usb_kind==MXU_SOUND?matrix_usb_sound_slot:
-                matrix_usb_kind==MXU_MOTION?matrix_usb_motion_slot:matrix_usb_bank_slot;
+            matrix_usb_kind=matrix_usb_ui.kind;
+            matrix_usb_track=(uint8_t)mxu_ui_track(&matrix_usb_ui,trk_live);
+            matrix_usb_lane=(uint8_t)mxu_ui_lane(&matrix_usb_ui);
+            matrix_usb_slot=(uint8_t)mxu_ui_slot(&matrix_usb_ui);
             matrix_usb_requested=(uint8_t)(c-1u);
         }
         return;
@@ -3133,11 +3123,7 @@ static void ui_input_frame(void)
         if(cur_page()->graph!=GR_MXB)
             track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, (int32_t)trk_live - 1));
 #if MASHINA_MATRIX_PERSIST_PREVIEW
-        else if(matrix_usb_page_kind()==MXU_SOUND || matrix_usb_page_kind()==MXU_MOTION)
-        {
-            matrix_usb_track=(uint8_t)clamp((int32_t)matrix_usb_track+s,0,(int32_t)trk_live-1);
-            ui.act=0;
-        }
+        else if(mxu_ui_turn(&matrix_usb_ui,2,s,trk_live))ui.act=0;
 #endif
     }
     if (glo) {                                          /* GLO + SELECT: the tempo (0.6.67: the only way, with TAP) */

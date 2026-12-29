@@ -1593,17 +1593,8 @@ static int go_id(uint32_t id) { return id == G_LOAD || id == G_SAVE || id == G_C
 static uint8_t mxm_ui_lane, mxm_ui_slot;
 #if MASHINA_MATRIX_PERSIST_PREVIEW
 static uint8_t matrix_usb_requested, matrix_usb_kind, matrix_usb_track, matrix_usb_slot, matrix_usb_lane;
-static uint8_t matrix_usb_sound_slot, matrix_usb_bank_slot, matrix_usb_motion_slot, matrix_usb_motion_lane;
-static unsigned matrix_usb_page_kind(void)
-{
-    const char *p=cur_page()->title;
-    if(str_eq(p,"USB SOUND"))return MXU_SOUND;
-    if(str_eq(p,"USB SET"))return MXU_COLLECTION;
-    if(str_eq(p,"USB PROJECT"))return MXU_PERFORMANCE;
-    if(str_eq(p,"USB MATRIX"))return MXU_BANK;
-    if(str_eq(p,"USB MOTION"))return MXU_MOTION;
-    return MXU_BACKUP;
-}
+#include "matrix/matrix_usb_selection.h"
+static mxu_ui_selection matrix_usb_ui;
 #endif
 static uint32_t act_cols(void)                   /* the columns that are actions, a bit each; 0 = not such a page */
 {

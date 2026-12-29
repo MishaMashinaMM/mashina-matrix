@@ -3,6 +3,7 @@
  * paths, not a separate synth simulation. Native development only.
  */
 #include "matrix_host.h"
+#include "../../firmware/src/matrix/matrix_usb_selection.h"
 #include <assert.h>
 #include "nor_fixture.h"
 #include "../../firmware/src/matrix/matrix_layout.h"
@@ -575,6 +576,34 @@ static uint8_t *large_bank(unsigned axis,const uint8_t *base,uint32_t *length)
 }
 /* Exercise the real partial-import stream and single-copy planner, with
  * bank bytes sourced from both mapped NOR and an independent archive. */
+static void test_usb_ui_selection(void)
+{
+    mxu_ui_selection s={0};
+    assert(s.kind==MXU_BACKUP && !mxu_ui_turn(&s,1,1,6) && !mxu_ui_turn(&s,2,1,6));
+    assert(mxu_ui_turn(&s,0,1,6) && s.kind==MXU_SOUND);
+    assert(mxu_ui_turn(&s,1,31,6) && mxu_ui_slot(&s)==31);
+    assert(!mxu_ui_turn(&s,1,1,6));
+    assert(mxu_ui_turn(&s,2,5,6) && mxu_ui_track(&s,6)==5 && mxu_ui_track(&s,4)==3);
+    assert(mxu_ui_turn(&s,0,1,6) && s.kind==MXU_COLLECTION);
+    assert(!mxu_ui_turn(&s,1,1,6) && !mxu_ui_turn(&s,2,1,6));
+    assert(mxu_ui_turn(&s,0,1,6) && s.kind==MXU_PERFORMANCE);
+    assert(!mxu_ui_turn(&s,1,1,6) && !mxu_ui_turn(&s,2,1,6));
+    assert(mxu_ui_turn(&s,0,1,6) && s.kind==MXU_BANK);
+    assert(mxu_ui_turn(&s,1,7,6) && mxu_ui_slot(&s)==7);
+    assert(!mxu_ui_turn(&s,2,-1,6));
+    assert(mxu_ui_turn(&s,0,1,6) && s.kind==MXU_MOTION);
+    assert(mxu_ui_turn(&s,1,7,6) && mxu_ui_lane(&s)==0 && mxu_ui_slot(&s)==7);
+    assert(mxu_ui_turn(&s,1,1,6) && mxu_ui_lane(&s)==1 && mxu_ui_slot(&s)==0);
+    assert(mxu_ui_turn(&s,1,1000,6) && mxu_ui_lane(&s)==1 && mxu_ui_slot(&s)==7);
+    assert(!mxu_ui_turn(&s,0,1,6) && !mxu_ui_turn(&s,1,1,6));
+    assert(mxu_ui_turn(&s,2,-1,4) && mxu_ui_track(&s,4)==2);
+    assert(mxu_ui_turn(&s,0,-4,6) && s.kind==MXU_SOUND && mxu_ui_slot(&s)==31);
+    assert(mxu_ui_turn(&s,0,3,6) && s.kind==MXU_BANK && mxu_ui_slot(&s)==7);
+    assert(mxu_ui_turn(&s,0,1,6) && s.kind==MXU_MOTION && mxu_ui_lane(&s)==1 && mxu_ui_slot(&s)==7);
+    assert(mxu_ui_turn(&s,0,-1000,6) && s.kind==MXU_BACKUP);
+    assert(!mxu_ui_turn(&s,0,-1,6));
+    puts("MATRIX USB UI: all six types, independent slots, A/B motion range, track selector and bounds PASS");
+}
 static void test_partial_imports(void)
 {
     mx_performance original;assert(mxp_capture(&original,"ORIGINAL"));
@@ -1113,7 +1142,9 @@ int main(int argc,char **argv)
     const uint8_t xy[4]={P_E6,P_E7,P_LN8,P_LN9};
     unsigned xy_found=0, visible=0, filters=0;
     for(unsigned i=0;i<NPAGES;++i) {
-        assert(strcmp(PAGES[i].title,"PHRASES") && strcmp(PAGES[i].title,"USB STORAGE"));
+        assert(strcmp(PAGES[i].title,"PHRASES"));
+        if(!strcmp(PAGES[i].title,"USB STORAGE"))
+            assert(PAGES[i].fam==FAM_SAVE && PAGES[i].graph==GR_MXB);
         assert(strcmp(PAGES[i].title,"WORDS") && strcmp(PAGES[i].title,"OPERATOR") &&
                strcmp(PAGES[i].title,"OP ENV") && strcmp(PAGES[i].title,"OPERATOR 2"));
         if(matrix_edit_page(&PAGES[i])) {
@@ -1147,6 +1178,7 @@ int main(int argc,char **argv)
     test_sounds();
     test_portable_archives();
     test_backup_persistence();
+    test_usb_ui_selection();
     test_partial_imports();
     test_single_copy_capacity();
     test_persist_fragmentation();
