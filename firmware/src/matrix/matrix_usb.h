@@ -12,9 +12,9 @@ static int mx_usb_catalog(sqfat_t *fat,sqfat_named_t *entries,uint32_t cap,uint3
 {
     uint32_t folder=0;
     *count=0;
-    int rc=sf_scan_query(fat,fat->root,0,0,count,&folder,"MATRIX",6,"MATRIX     ",".MTX");
+    int rc=sf_scan_query(fat,fat->root,0,0,count,&folder,"MATRIX",6,"MATRIX     ",".MXT");
     if (rc || !folder) return rc?rc:-1;
-    return sf_scan_query(fat,folder,entries,cap,count,0,"MATRIX",6,"MATRIX     ",".MTX");
+    return sf_scan_query(fat,folder,entries,cap,count,0,"MATRIX",6,"MATRIX     ",".MXT");
 }
 
 /* Exact chain length also rules out cycles, early EOC and out-of-range

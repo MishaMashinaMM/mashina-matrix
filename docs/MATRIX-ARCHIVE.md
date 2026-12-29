@@ -4,7 +4,7 @@ Stage 4C3 defines and tests the streamed MXA1 container for portable
 individual sounds (.MXS), sound collections (.MXC), and six-track
 performances (.MXP). Stage 4D3 integrates these formats into the private USB archive preview.
 The RAM record formats remain MXS2, MXP2 and MXM1. Matrix bank files
-remain MTR1 (.MTX); standalone motion records are MXM1 (.MXM).
+remain MTR1 (.MXT); standalone motion records are MXM1 (.MXM).
 A complete .MXB device backup is the separate [MXB1 container](MATRIX-BACKUP.md), including
 live state, saved projects/sounds/motions, all banks and musical device settings.
 

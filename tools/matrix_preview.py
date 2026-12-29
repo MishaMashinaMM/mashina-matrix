@@ -21,8 +21,8 @@ import matrix_layout
 
 LOADER_REF = "a62e64c89900ccaf4d232723caae16bb0857c374"
 PRODUCT = "FM-1_950"
-VERSION = "v0.7-archives"
-FILENAME = "MASHINA-MATRIX-v0.7-archives.fwsc"
+VERSION = "v0.7.1-archives"
+FILENAME = "MASHINA-MATRIX-v0.7.1-archives.fwsc"
 APP_FIRST, APP_END, CAPACITY = 0x4000, 0x93000, 0x100000
 
 def audit_install(loader, package, flash_image, work):
@@ -135,7 +135,7 @@ def main():
         "INIT + SAVE ALL is destructive to prior user data; subsequent SAVE ALL replaces metadata only. Back up existing performance data externally before testing.\n"
         "After SAVE ALL OK, play immediately and save again without restarting. Do not disconnect power during saving. Stop testing on SAVE ALL FAILED.\n"
         "After repeated in-session saves, power cycle once to verify persistence. In ABOUT verify RESIDENT DATA LOADED and the latest edits. USB MXB backup: SAVE > BACKUPS (SELECT); K3 LOAD, K4 SAVE, OCT+ confirm; regular musical-key NAME popup; powered OTG, FAT32, MATRIX folder.\n"
-        "USB SOUND MXS, USB SET MXC, USB PROJECT MXP, USB MATRIX MTX, USB MOTION MXM: K3 LOAD / K4 SAVE, OCT+; individual imports retain unrelated banks and commit without reboot. Back up first.\n"
+        "USB SOUND MXS, USB SET MXC, USB PROJECT MXP, USB MATRIX MXT, USB MOTION MXM: K3 LOAD / K4 SAVE, OCT+; individual imports retain unrelated banks and commit without reboot. Back up first.\n"
         "Local SAVE ALL and USB MXB export/restore passed on old-chip hardware. Test all SAVE > USB archive pages using docs/MATRIX-USB-BACKUP.md.\n")
     shutil.copytree(build.SRC/"LICENSES",dest/"LICENSES")
     for n in ("LICENSE","LICENSING.md"):

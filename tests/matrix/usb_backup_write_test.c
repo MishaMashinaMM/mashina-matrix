@@ -115,7 +115,7 @@ int main(void){
     assert(!sf_save_begin(&v,&f,3,sizeof src,"A_12-Z"));
     puts("PASS: fragmented old chain, long-name alias preservation, collision protection and valid 8.3 names");
     format();f=mount();
-    const char *exts[]={"MXS","MXC","MXP","MTX","MXM"};
+    const char *exts[]={"MXS","MXC","MXP","MXT","MXM"};
     for(unsigned i=0;i<5;++i) {
         assert(!sf_save_begin_ext(&v,&f,3,sizeof src,"BACK",exts[i])&&!v.replace);
         stream(&v);assert(!sf_save_publish(&v));

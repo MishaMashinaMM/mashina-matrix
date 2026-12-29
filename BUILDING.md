@@ -14,9 +14,9 @@ The first script generates temporary matrices, compiles the portable DSP with st
 Generate a development bank independently:
 
 ```sh
-python3 tools/matrix_generate.py additive build/matrix/ADD.MTX
-python3 tools/matrix_generate.py fm build/matrix/FM.MTX --width 8 --height 8
-python3 tools/matrix_generate.py formant build/matrix/VOICE.MTX
+python3 tools/matrix_generate.py additive build/matrix/ADD.MXT
+python3 tools/matrix_generate.py fm build/matrix/FM.MXT --width 8 --height 8
+python3 tools/matrix_generate.py formant build/matrix/VOICE.MXT
 ```
 
 No firmware packaging is allowed at this stage: `build.sh` and `tools/build.py` deliberately reject it. The upstream toolchain instructions are [historical reference](docs/MASHINA-V1.1-BASELINE-BUILDING.md); do not use them to install anything from this repository. An unchanged inherited application would not be MATRIX firmware.

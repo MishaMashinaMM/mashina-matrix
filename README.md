@@ -2,7 +2,7 @@
 
 M-VAVE FM1 custom firmware for a USB-expandable, two-dimensional morphing wavetable synth.
 
-**Development status: Stage 4D3 — private complete USB archive preview with single-copy persistent storage.** All original MASHINA engines are retired from the active registry. Three compact factory matrices now bind at startup from the application image, enabling a future standalone sound preview without user-storage writes. Normal firmware storage/OTA and public packaging remain locked. The separate v0.7 one-device USB archive preview artifact is available only if the target FWSC workflow completes its full link and installer audit; use MASHINA LOADER on previously tested old-chip hardware only. The inherited editor, pattern browser and incompatible MFB1 backup path are retired. Legacy FM6 and speech engines and preset/project-reference codecs are removed. Shared audio, MIDI and performance FX no longer depend on percussion behavior; obsolete percussion panels/helpers and the inherited blocked sector store still require cleanup.
+**Development status: Stage 4D3 — private complete USB archive preview with single-copy persistent storage.** All original MASHINA engines are retired from the active registry. Three compact factory matrices now bind at startup from the application image, enabling a future standalone sound preview without user-storage writes. Normal firmware storage/OTA and public packaging remain locked. The separate v0.7.1 one-device USB archive preview artifact is available only if the target FWSC workflow completes its full link and installer audit; use MASHINA LOADER on previously tested old-chip hardware only. The inherited editor, pattern browser and incompatible MFB1 backup path are retired. Legacy FM6 and speech engines and preset/project-reference codecs are removed. Shared audio, MIDI and performance FX no longer depend on percussion behavior; obsolete percussion panels/helpers and the inherited blocked sector store still require cleanup.
 
 ## Concept
 
@@ -14,13 +14,13 @@ USB is a **load/backup medium, not a real-time playback dependency**. The intend
 
 ## Read-only storage probe preview
 
-The v0.3.1 read-only and v0.4 single-sector write tests passed on old-chip hardware. v0.5 introduced SAVE ALL and startup restore; subsequent old-chip saves worked, but a first shutdown crash led to the v0.5.2 resumable SAVE ALL follow-up, which passed hardware retesting. Normal boot is read-only; initial save copies the factory banks, later saves update metadata only. SAVE ALL returns to playback without a reboot; USB device connections may automatically re-enumerate. See [persistent preview test steps](docs/MATRIX-PERSIST-PREVIEW.md). Full MXB USB backup export/restore is now implemented for the gated old-chip preview; export/restore passed on old-chip hardware. The v0.7 archive preview includes all six USB save/load options under SAVE, with the regular naming popup and unchanged-region LCD caching. MXB hardware passed previously; individual archives and revised UI require hardware validation. See [USB workflow](docs/MATRIX-USB-BACKUP.md) and [portable archives](docs/MATRIX-ARCHIVE.md).
+The v0.3.1 read-only and v0.4 single-sector write tests passed on old-chip hardware. v0.5 introduced SAVE ALL and startup restore; subsequent old-chip saves worked, but a first shutdown crash led to the v0.5.2 resumable SAVE ALL follow-up, which passed hardware retesting. Normal boot is read-only; initial save copies the factory banks, later saves update metadata only. SAVE ALL returns to playback without a reboot; USB device connections may automatically re-enumerate. See [persistent preview test steps](docs/MATRIX-PERSIST-PREVIEW.md). Full MXB USB backup export/restore is now implemented for the gated old-chip preview; export/restore passed on old-chip hardware. The v0.7.1 archive preview includes all six USB save/load options under SAVE, with the regular naming popup and unchanged-region LCD caching. MXB hardware passed previously; individual archives and revised UI require hardware validation. See [USB workflow](docs/MATRIX-USB-BACKUP.md) and [portable archives](docs/MATRIX-ARCHIVE.md).
 
 ## Implemented
 
 - Portable fixed-point oscillator core with 2D bilinear waveform blending and independent oscillator phases.
 - Dual matrix oscillator mixing with independently supplied pitch, X/Y and bank selection.
-- MTR1 binary bank format (.MTX), CRC-checked header and data, bounded dimensions, no heap or USB I/O in DSP.
+- MTR1 binary bank format (.MXT), CRC-checked header and data, bounded dimensions, no heap or USB I/O in DSP.
 - Six harmonic-limited versions of each 128-sample PCM16 cycle, selected according to note pitch.
 - Offline original additive, periodic phase-modulation (FM-like), and formant matrix generation.
 - Native tests covering format validation, corruption, morphing, independent phases, oscillator mix, pitch-band selection, and generated spectral content.
@@ -36,7 +36,7 @@ The v0.3.1 read-only and v0.4 single-sector write tests passed on old-chip hardw
 - Complete working-state backup (MXB1) and single-copy persistent storage (MXN1): all logical banks, live edits, projects, sounds, motions and musical preferences. Explicit destructive restore, no redundant generation; metadata-only saves retain the banks. [Backup and persistence](docs/MATRIX-BACKUP.md). Physical flash remains locked. [Candidate layout and capacity](docs/MATRIX-LAYOUT.md).
 - MATRIX-specific MIDI sound variation and reset (CC85/86/87 on channels 13–15) varies only oscillator mix, filter cutoff/resonance, both morph axes and distortion; it preserves bank selection, pitch, mix/routing and other controls.
 - Resident storage with eight logical bank slots, verified individual and complete-set imports, and transactional A/B generations. A failed import cannot erase the currently committed generation.
-- Read-only FAT32 discovery of .MTX files in the /MATRIX folder, streamed validation and exact cluster-chain checks. Earlier A/B bank-only NOR tests remain a historical native fixture; MXN1 is the only proposed physical persistence.
+- Read-only FAT32 discovery of .MXT files in the /MATRIX folder, streamed validation and exact cluster-chain checks. Earlier A/B bank-only NOR tests remain a historical native fixture; MXN1 is the only proposed physical persistence.
 - Integrated native playback from the resident store after all source buffers are freed; rendering performs zero storage-driver or USB reads.
 
 Try the tests on a computer:
@@ -46,7 +46,7 @@ bash tests/matrix/run.sh
 bash tests/matrix/run_engine.sh
 bash tests/matrix/run_storage.sh
 bash tests/matrix/run_syntax.sh
-python3 tools/matrix_generate.py fm build/matrix/FM.MTX --width 4 --height 4
+python3 tools/matrix_generate.py fm build/matrix/FM.MXT --width 4 --height 4
 ```
 
 The generated file is a development format, **not yet supported by any installable FM1 firmware**.

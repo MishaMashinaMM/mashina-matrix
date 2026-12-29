@@ -7,7 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 python3 tools/gen_tables.py "$tmp/felucca_tables.h"
 python3 tools/matrix_factory.py "$tmp/matrix_factory.h"
 for kind in additive fm formant; do
-    python3 tools/matrix_generate.py "$kind" "$tmp/$kind.MTX"
+    python3 tools/matrix_generate.py "$kind" "$tmp/$kind.MXT"
 done
 # The inherited DSP deliberately uses signed shifts and wrapping math.
 # Retain all other UBSan checks here; standalone MATRIX core tests use
@@ -16,13 +16,13 @@ done
     -fno-sanitize=shift,signed-integer-overflow -fno-sanitize-recover=all \
     -DFELUCCA_NO_SEQUENCER=1 -DMASHINA_SYNTH_ONLY=1 -DMASHINA_MATRIX_FACTORY_PREVIEW=1 -DMASHINA_MATRIX_DEV=1 \
     -I"$tmp" -Ifirmware/src tests/matrix/engine_test.c -lm -o "$tmp/test"
-"$tmp/test" "$tmp/additive.MTX" "$tmp/fm.MTX" "$tmp/formant.MTX"
+"$tmp/test" "$tmp/additive.MXT" "$tmp/fm.MXT" "$tmp/formant.MXT"
 
 # Optimized native link audit, without sanitizer reachability or old demos.
 "${CC:-cc}" -Os -w -ffunction-sections -fdata-sections -Wl,--gc-sections \
     -DFELUCCA_NO_SEQUENCER=1 -DMASHINA_SYNTH_ONLY=1 -DMASHINA_MATRIX_FACTORY_PREVIEW=1 \
     -I"$tmp" -Ifirmware/src tests/matrix/engine_test.c -lm -o "$tmp/matrix-only"
-"$tmp/matrix-only" "$tmp/additive.MTX" "$tmp/fm.MTX" "$tmp/formant.MTX"
+"$tmp/matrix-only" "$tmp/additive.MXT" "$tmp/fm.MXT" "$tmp/formant.MXT"
 
 # No registered or linked legacy synthesis callbacks or factory preset sets.
 if nm "$tmp/matrix-only" | grep -E ' [tTdDrR] ((analog|phase|lofi|formant|wheel|noise|fm6|industrial|brass|atmos|drum|drumlab|ac|ind)_(note_on|dispatch|render[^ ]*)|(ANALOG|PHASE|LOFI|FORMANT|WHEEL|NOISE|FM6|INDUSTRIAL|BRASS|ATMOS)_PRESETS)([. ]|$)'; then

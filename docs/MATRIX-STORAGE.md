@@ -4,7 +4,7 @@
 
 ## Intended performance workflow
 
-Put generated .MTX banks in a MATRIX folder on a FAT32 USB stick. Select a bank
+Put generated .MXT banks in a MATRIX folder on a FAT32 USB stick. Select a bank
 and destination slot, or select a complete set for the eight slots. Import
 validates all selected sources before changing internal storage, and validates
 them again after copying. Once imported, use the resident data with no stick
@@ -13,7 +13,7 @@ attached. Connect to SUM1 in USB device mode instead of USB host mode.
 This workflow is implemented and tested at the portable storage/reader level,
 not yet exposed on the FM1 screen. Selecting files, USB role transitions, live
 rebind and complete performance backup to/from USB are separate target work.
-At Stage 3 there was no .MXB pack file format; a complete set was a selection of .MTX
+At Stage 3 there was no .MXB pack file format; a complete set was a selection of .MXT
 files. Current full backups use MXB1. The native A/B metadata is not a user backup file.
 
 ## Capacity
@@ -26,7 +26,7 @@ Example **simulated** allocation: two 128 KiB NOR arenas, each with one 4 KiB
 header sector. Usable bank payload per generation = 126,976 bytes (124 KiB).
 Both arenas count toward the total reserved flash capacity.
 
-| All slots of one grid size | One .MTX file | Max in this example |
+| All slots of one grid size | One .MXT file | Max in this example |
 |---|---:|---:|
 | 2x2 | 6,160 B | 8 (slot limit) |
 | 4x4 | 24,592 B | 5 |

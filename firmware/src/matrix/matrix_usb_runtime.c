@@ -73,7 +73,7 @@ static const char *mxusb_export(sqfat_t *fat,uint32_t folder,const char *name)
 }
 /* The file type is fixed by the SAVE page, never inferred from the
  * name or a caller-supplied extension. */
-static const char *const mxusb_ext[MXU_COUNT]={".MXB",".MXS",".MXC",".MXP",".MTX",".MXM"};
+static const char *const mxusb_ext[MXU_COUNT]={".MXB",".MXS",".MXC",".MXP",".MXT",".MXM"};
 static const char *const mxusb_default[MXU_COUNT]={"BACK","SOUND","SOUNDS","PROJECT","MATRIX","MOTION"};
 typedef struct {
     sf_save_t file;

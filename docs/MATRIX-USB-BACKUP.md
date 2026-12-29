@@ -1,6 +1,6 @@
-# MATRIX v0.7 USB save/load (old-chip private preview)
+# MATRIX v0.7.1 USB save/load (old-chip private preview)
 
-Install only the passing **MASHINA-MATRIX-v0.7-archives.fwsc** artifact using
+Install only the passing **MASHINA-MATRIX-v0.7.1-archives.fwsc** artifact using
 MASHINA LOADER's same-device backup, dry run and BACKUP MATCH checks.
 Keep an external backup and recovery firmware before installing. Restore
 replaces all user data. There is no reserve copy or rollback.
@@ -69,7 +69,7 @@ confirmation, and USB exit sequence apply to every file type.
 | USB SOUND | MXS | Live track (K1 or ALGO) | K2 user sound slot and chosen track |
 | USB SET | MXC | All occupied user sound slots, in slot order | Replace sound library densely from slot 1; live tracks unchanged |
 | USB PROJECT | MXP | Live six-track performance | Live performance, leaving stored projects and libraries intact |
-| USB MATRIX | MTX | K1 resident bank slot | Exact matching bank or unreferenced empty slot; result shows slot |
+| USB MATRIX | MXT | K1 resident bank slot | Exact matching bank or unreferenced empty slot; result shows slot |
 | USB MOTION | MXM | ALGO track, K1 oscillator | K2 motion slot and chosen track/oscillator |
 
 MXS/MXC/MXP embed the required waveforms. Imports retain all resident banks,
@@ -97,7 +97,7 @@ the working state is unchanged.
 5. USB PROJECT: export all live tracks, change multiple settings, import;
    verify performance and unrelated saved slots.
 6. USB MATRIX: export a resident bank, import it to confirm identical
-   reuse. Import a different valid MTX from an independent source when
+   reuse. Import a different valid MXT from an independent source when
    available; select the reported slot in EDIT > BANKS and play.
 7. Cancel an import at confirmation and attempt an invalid file. Verify
    no changes. Play immediately after every load and save; power cycle

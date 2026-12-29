@@ -617,8 +617,8 @@ static void test_partial_imports(void)
     assert(mxn_replace(&store,&full,MXN_IMPORT_INIT,&next)==MX_STORE_INVALID && nor.ops==initial_ops);
     matrix_blob banks[8];mxb_info confirmed;
     assert(mxn_stage(&store,&confirmed,&got,banks)==MXA_OK && matrix_rebind_restore(banks,8));
-    uint32_t length;uint8_t *mtx=large_bank(3,matrix_factory_fm,&length);
-    test_bytes bank_bytes={mtx,length},motion_bytes={motion.b,MXM_BYTES};
+    uint32_t length;uint8_t *bank_data=large_bank(3,matrix_factory_fm,&length);
+    test_bytes bank_bytes={bank_data,length},motion_bytes={motion.b,MXM_BYTES};
     for(unsigned kind=MXU_SOUND;kind<=MXU_MOTION;++kind) {
         stage=base;unsigned bank_slot=99;
         test_bytes bytes=kind<=MXU_PERFORMANCE?(test_bytes){files[kind-1].data,files[kind-1].size}:
@@ -654,11 +654,11 @@ static void test_partial_imports(void)
     /* A raw bank already resident must reuse its identity, not consume a slot. */
     mx_source input=bytes_source(&bank_bytes);unsigned slot=99;stage=base;
     assert(mxi_stage(&input,MXU_BANK,0,0,0,&stage,&stream,&slot)==MXA_OK && slot==4);
-    mtx[20]^=1;stage=base;assert(mxi_stage(&input,MXU_BANK,0,0,0,&stage,&stream,&slot)!=MXA_OK);mtx[20]^=1;
-    for(unsigned i=0;i<3;++i)free(files[i].data);free(mtx);
+    bank_data[20]^=1;stage=base;assert(mxi_stage(&input,MXU_BANK,0,0,0,&stage,&stream,&slot)!=MXA_OK);bank_data[20]^=1;
+    for(unsigned i=0;i<3;++i)free(files[i].data);free(bank_data);
     memcpy(matrix_banks,views,sizeof views);memcpy(matrix_bank_sizes,sizes,sizeof sizes);
     memcpy(matrix_bank_crcs,crcs,sizeof crcs);assert(mxp_restore(original.b,MXP_BYTES)==MXP_OK);
-    puts("MATRIX USB partial imports: MXS/MXC/MXP/MTX/MXM, real mixed source, protected silence, retained extents, commit and source substitution PASS");
+    puts("MATRIX USB partial imports: MXS/MXC/MXP/MXT/MXM, real mixed source, protected silence, retained extents, commit and source substitution PASS");
 }
 static void test_single_copy_capacity(void)
 {

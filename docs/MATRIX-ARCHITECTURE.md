@@ -12,7 +12,7 @@ The host-testable core is in firmware/src/matrix. For a note, prepare each oscil
 
 The generator computes periodic spectra offline and limits retained harmonics per pitch band. This is a timbre oscillator, not a complete reproduction of an FM algorithm, speech or physical model. Pitch-band selection is on the actual phase increment; integration must verify the effective render rate. Stage 2 fades into the next more restrictive pitch band over the last eighth of the safe phase-increment range. It ramps morph coordinates and oscillator mix over the control block, and crossfades immutable bank changes. Pitch-band fading is continuous at the boundary without exceeding the current harmonic ceiling. Linear interpolation has residual imaging/aliasing, so native spectrum checks do not establish target audio quality. Phase alignment and transition behavior need listening/FFT checks at integration.
 
-## MTR1 (.MTX) experimental format
+## MTR1 (.MXT) experimental format
 
 Header, little endian:
 
@@ -72,7 +72,7 @@ bank or instrument. These are currently RAM records, not USB backups.
 
 The physical storage/USB phase will support: complete device/state backup
 (.MXB), portable individual instrument (.MXS), instrument collection
-(.MXC), matrix banks (.MTX), and independent motions (.MXM). Keep
+(.MXC), matrix banks (.MXT), and independent motions (.MXM). Keep
 performance (.MXP) as a separate live six-track snapshot. Portable sounds
 and collections must carry the required bank contents and deduplicate
 identical banks in the container, rather than depend on a particular slot

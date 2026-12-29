@@ -69,7 +69,7 @@ static int disk_read(void *ctx,uint32_t lba)
         if(c==2) {
             dir(p,"MASHINA    ",16,4,0);dir(p+32,"MATRIX     ",16,3,0);
         } else if(c==3) {
-            dir(p,"WAVES   MTX",32,5,d->b->size);
+            dir(p,"WAVES   MXT",32,5,d->b->size);
             dir(p+32,"OTHER   MFB",32,5,d->b->size);
         } else if(c==4) dir(p,"BACK    MFB",32,5,d->b->size);
         else if(c>=5 && (c&1) && (c-5)/2<count) {
