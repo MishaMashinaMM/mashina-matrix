@@ -63,7 +63,7 @@ jobs:
       - name: Upload the verified single-device preview
         uses: actions/upload-artifact@v4
         with:
-          name: MASHINA-MATRIX-v0.6-usb
+          name: MASHINA-MATRIX-v0.6.1-usb
           path: build/matrix-preview/
           if-no-files-found: error
           retention-days: 14

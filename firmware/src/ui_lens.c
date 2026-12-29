@@ -86,8 +86,17 @@ static const nv_t CE_ARP[] = {NV("ARP", 0, 0, 2), NV("ARP 2", 0, 0, 2)};
 static const ng_t CG_ARP[] = {{"ARP", 0}};
 enum { SV_LIB, SV_PROJ, SV_SOUND };
 #if MASHINA_MATRIX_DEV
-static const nv_t CE_SAVE[] = {NV("USER",0,0,SV_SOUND),NV("PRESETS",0,0,SV_SOUND),NV("MOTIONS",0,0,SV_SOUND),NV("PROJECT","PROJECTS",1,SV_PROJ),NV("TOOLS",0,1,SV_PROJ)};
-static const ng_t CG_SAVE[] = {{"SOUND",0},{"PROJECT",0}};
+static const nv_t CE_SAVE[] = {NV("USER",0,0,SV_SOUND),NV("PRESETS",0,0,SV_SOUND),NV("MOTIONS",0,0,SV_SOUND),NV("PROJECT","PROJECTS",1,SV_PROJ),NV("TOOLS",0,1,SV_PROJ)
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+    ,NV("BACKUPS",0,2,SV_LIB)
+#endif
+};
+
+static const ng_t CG_SAVE[] = {{"SOUND",0},{"PROJECT",0}
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+    ,{"USB",0}
+#endif
+};
 #else
 static const nv_t CE_SAVE[] = {NV("USER", 0, 0, SV_SOUND), NV("PRESETS", 0, 0, SV_SOUND), NV("PROJECT", "SECTIONS", 1, SV_PROJ),
                                NV("ARRANGE", 0, 1, SV_PROJ), NV("PROJECT", "PROJECTS", 2, SV_LIB), NV("TOOLS", 0, 2, SV_LIB)};

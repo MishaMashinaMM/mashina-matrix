@@ -1,6 +1,6 @@
-# MATRIX v0.6 USB backup (old-chip private preview)
+# MATRIX v0.6.1 USB backup (old-chip private preview)
 
-Install only the passing **MASHINA-MATRIX-v0.6-usb.fwsc** artifact using
+Install only the passing **MASHINA-MATRIX-v0.6.1-usb.fwsc** artifact using
 MASHINA LOADER's same-device backup, dry run and BACKUP MATCH checks.
 Keep an external backup and recovery firmware before installing. Restore
 replaces all user data. There is no reserve copy or rollback.
@@ -9,13 +9,14 @@ replaces all user data. There is no reserve copy or rollback.
 
 1. Use a powered USB OTG adapter and a FAT32 USB stick with a folder
    named `MATRIX` at its root.
-2. Open GLO / SYSTEM menu, USB page. Turn knob 3 to select BACKUPS and
-   press OCT+. Disconnect an attached computer first. Connect the powered
-   stick and confirm. Playback is paused throughout the backup operation.
-3. Choose SAVE BACKUP or LOAD BACKUP with PRESETS; OCT+ selects, OCT- cancels.
-4. SAVE BACKUP: default name BACK; use knob 1 to move the cursor and knob
-   2 to choose a character (up to eight A-Z, 0-9, hyphen or underscore).
-   Confirm the name and overwrite warning. A verified file is saved in
+2. Press SAVE and turn SELECT to BACKUPS (USB). Turn knob 3 to select
+   LOAD or knob 4 to select SAVE, then press OCT+. Disconnect an attached
+   computer first. Connect the powered stick and confirm. Playback is paused
+   throughout the backup operation.
+3. SAVE opens the regular NAME popup. Default name BACK; use the musical
+   keys to type (multi-tap ABC or 123 mode), DELETE to erase. Eight characters
+   maximum, A-Z, 0-9, hyphen or underscore. OCT- cancels, OCT+ confirms.
+4. Confirm the overwrite warning if shown. A verified file is saved in
    MATRIX with the extension .MXB. Wait for MXB SAVED.
 5. LOAD BACKUP: select the file with PRESETS, confirm with OCT+. The whole
    archive is checked before a separate destructive restore confirmation.
@@ -29,6 +30,8 @@ of live internal SAVE ALL and captures current edits, even unsaved ones.
 
 ## Hardware verification
 
+- On BACKUPS and the NAME popup, turn knobs and type names: only changed
+  cards, character cells or key highlights should repaint; the rest stays still.
 - Edit recognizable sound/XY settings; save a project and sound in RAM,
   then export BACK.MXB. Verify the file on a computer if desired.
 - Change the live settings and RAM slots; export a differently named

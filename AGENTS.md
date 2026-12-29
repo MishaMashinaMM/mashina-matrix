@@ -9,6 +9,12 @@
 - Update DEV_STATE.md at meaningful checkpoints with status, source locations, decisions, outstanding issues, verified tests/build and concrete next steps. No extensive changelog or documentation duplication; keep unfinished work explicit and the repository resumable.
 - Proceed autonomously through the agreed scope; ask only when genuinely blocked or a consequential decision requires input. Keep reports precise and concise: changes, verification, remaining issues, next steps.
 
+## Permanent UI rules
+
+- Normal knob turns, selection changes and value edits must transmit only changed LCD regions. Cache card/field/graph/row state independently; never clear or redraw the entire screen for same-page edits. Full redraw is reserved for actual screen entry or explicit display invalidation.
+- Reuse the regular musical-key multi-tap naming popup for USB filenames and other naming workflows. Keep all save/load categories, including USB backups and future individual archive operations, under SAVE pages.
+- Include changed-region rendering checks in relevant native/UI regressions; verify redraw behavior on hardware through the finished workflow.
+
 ## MATRIX architecture and safety
 
 - MATRIX is an independent FM1 synthesizer, not an extra MASHINA engine. Keep only MATRIX synthesis and its workflow; reuse proven hardware/MIDI/audio/FX infrastructure as appropriate. Remove unused legacy engines, assets, UI, project formats and helpers. Preserve license notices.

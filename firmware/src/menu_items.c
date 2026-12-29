@@ -19,7 +19,7 @@ enum { MI_COLOR, MI_SKIN, MI_SCOPE, MI_STYLE, MI_LARGE, MI_ANIM, MI_LEDS, MI_SCR
        MI_T1_RX, MI_T2_RX, MI_T3_RX, MI_T4_RX, MI_T5_RX, MI_T6_RX,
        MI_LEARN, MI_LCLEAR, MI_SERIAL, MI_RESTORE, MI_CPU, MI_CLOCK,
        MI_AUDIO_OUT, MI_LEVELER,
-       MI_PANEL, MI_ABOUT, MI_MXB, MI_COUNT };   /* (1.1: the metronome's rows; 1.2: RESTORE LAST, SCALE LEDS; 0.9.12: MIDI
+       MI_PANEL, MI_ABOUT, MI_COUNT };   /* (1.1: the metronome's rows; 1.2: RESTORE LAST, SCALE LEDS; 0.9.12: MIDI
                        * OUT, LEARN, LEARN CLEAR; CPU, CPU CLOCK, cpu_safe.c; 0.9.18: INIT SYSTEM gone, SAVE > TOOLS > NEW
                        * PROJECT is the same) */
 #define MI_VALUES MI_PANEL
@@ -32,7 +32,7 @@ static const char *const MI_NAME[MI_COUNT] = {"COLOR", "SKIN", "SCOPE", "STYLE",
                                               "MIDI OUT", "T1 RX CH", "T2 RX CH", "T3 RX CH", "T4 RX CH", "T5 RX CH", "T6 RX CH",
                                               "LEARN", "LEARN CLEAR", "USB AUDIO",
                                               "RESTORE LAST", "CPU CORES", "CPU CLOCK", "AUDIO OUT", "LEVELER",
-                                              "CALIBRATION", "ABOUT", "BACKUPS"};
+                                              "CALIBRATION", "ABOUT"};
 /* (0.9.18) the MENU as the rest of the system (rule 1..6): pages of four knobs, KNOB n the page's setting n, SELECT walks
  * the pages, ALGORITHM jumps to the next / previous tab; the tabs the groups (a dot a page), the footer MENU . TAB . page
  * n/N (a page named as its tab, or its tab and a number: MENU . page). Each active row is on one page; Live's immutable
@@ -50,11 +50,7 @@ static const menu_page_t MPAGE[MP_COUNT] = {   /* (a page opens on its first set
     {"SCREEN", MTAB_SCREEN, {MI_SCOPE, MI_SCROFF, MI_AUDIO_OUT, MI_SCLLED}},
     {"AUDIO", MTAB_AUDIO, {MI_LOWCUT, MI_TRACKS, MI_LOAD, MI_LEVELER}},
     {"MIDI", MTAB_MIDI, {MI_MIDIOUT, MI_LEARN, MI_LCLEAR, MI_BPMLOCK}},
-    #if MASHINA_MATRIX_PERSIST_PREVIEW
-    {"USB", MTAB_USB, {MI_SERIAL, MI_USB, MI_MXB, MI_NONE}},
-#else
     {"USB", MTAB_USB, {MI_SERIAL, MI_USB, MI_NONE, MI_NONE}},
-#endif
     {"CONTROLS", MTAB_SYSTEM, {MI_HOLD, MI_ACCEL, MI_LATCH, MI_PANEL}},
     {"SYSTEM", MTAB_SYSTEM, {MI_CPU, MI_CLOCK, MI_ABOUT, MI_NONE}},   /* (RESTORE LAST, CPU CORES, CPU CLOCK: at power-on) */
 };

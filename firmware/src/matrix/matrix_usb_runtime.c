@@ -29,39 +29,24 @@ static int mxusb_yes(void)
     do{k=mxusb_keys();}while(k!=MXUSB_UP && k!=MXUSB_DOWN);
     mxusb_release();return k==MXUSB_UP;
 }
-/* Portable eight-character names, default BACK; KNOB1 cursor, KNOB2 char.
- * Leading/internal spaces rejected; trailing spaces omitted. */
+/* Same multi-tap musical-key NAME popup as projects and user sounds.
+ * It owns validation and confirmation, while this modal owns USB I/O. */
 static int mxusb_name(char name[9])
 {
-    static const char chars[]=" ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
-    char cells[9]="BACK    ";unsigned cur=0;int redraw=1;
-    mxusb_release();
-    for(;;) {
-        if(redraw) {
-            usb_ui_header("SAVE BACKUP","KNOB 1: CURSOR  KNOB 2: CHAR");
-            char display[17];
-            for(unsigned i=0;i<8;++i){display[2*i]=cells[i]==' '?'_':cells[i];display[2*i+1]=' ';}
-            display[16]=0;
-            usb_ui_card(66,display,1);
-            char mark[17];memset(mark,' ',16);mark[2*cur]='^';mark[16]=0;
-            usb_ui_card(96,mark,0);
-            usb_ui_card(134,"A-Z 0-9 - _",0);
-            usb_ui_footer("OCT- CANCEL","OCT+ SAVE");
-            redraw=0;
-        }
-        uint32_t k=mxusb_keys();
-        int32_t d=panel_enc(EN_K1),e=panel_enc(EN_K2);
-        if(d){cur=(unsigned)clamp((int32_t)cur+d,0,7);redraw=1;}
-        if(e){unsigned i=0;while(chars[i] && chars[i]!=cells[cur])++i;
-            cells[cur]=chars[clamp((int32_t)i+e,0,(int32_t)sizeof chars-2)];redraw=1;}
-        if(k==MXUSB_DOWN){mxusb_release();return 0;}
-        if(k==MXUSB_UP) {
-            memcpy(name,cells,9);unsigned n=8;while(n && name[n-1]==' ')name[--n]=0;
-            uint8_t shortname[11];mxusb_release();
-            if(!sf_short_name(name,shortname))return 1;
-            usb_ui_card(166,"INVALID NAME",1);
-        }
+    uint8_t grid=song.grid;
+    mxusb_release();(void)fm1_input_note_edges();enc_drop();
+    name_open(NK_USB_SAVE,0);
+    uint32_t prior=0;
+    while(name_on()) {
+        uint32_t k=mxusb_keys(),press=k&~prior;prior=k;
+        uint32_t oct=(press&MXUSB_DOWN?1u:0u)|(press&MXUSB_UP?2u:0u);
+        name_input(fm1_input_note_edges(),oct);
+        if(name_on()){name_draw();ui_leds();}
     }
+    song.grid=grid;
+    mxusb_release();(void)fm1_input_edges(0);(void)fm1_input_note_edges();enc_drop();
+    if(!nm_usb_result[0])return 0;
+    str_cpy(name,nm_usb_result,9);return 1;
 }
 static const char *mxusb_export(sqfat_t *fat,uint32_t folder,const char *name)
 {
@@ -94,21 +79,12 @@ static int mxusb_preflight(const mx_source *src,mxb_info *info)
         if(info->sizes[i] && mxn_duplicate(info,i)<0)required+=mxn_round(info->sizes[i]);
     return required && required<=MXL_BANK_BYTES;
 }
-static const char *mxusb_browse(sqfat_t *fat)
+static const char *mxusb_browse(sqfat_t *fat,unsigned action)
 {
     uint32_t folder=0,count=0;
     if(sf_scan_query(fat,fat->root,0,0,&count,&folder,"MATRIX",6,"MATRIX     ",".MXB") || !folder)
         return "CREATE MATRIX FOLDER";
-    int action=0,old=-1;
-    mxusb_release();
-    for(;;) {
-        usb_ui_actions(old,action);old=action;
-        uint32_t k=mxusb_keys();int32_t d=panel_enc(EN_PRESET);
-        if(d)action=clamp(action+d,0,1);
-        if(k==MXUSB_DOWN){mxusb_release();return "CANCELLED";}
-        if(k==MXUSB_UP){mxusb_release();break;}
-    }
-    if(action) {
+    if(action==2u) {
         char name[9];
         if(!mxusb_name(name))return "CANCELLED";
         usb_ui_header("SAVE BACKUP","USB STORAGE");
@@ -165,7 +141,8 @@ static const char *mxusb_browse(sqfat_t *fat)
 }
 static void matrix_usb_service(void)
 {
-    if(!matrix_usb_requested)return;
+    unsigned action=matrix_usb_requested;
+    if(action!=1u && action!=2u)return;
     matrix_usb_requested=0;
     if(bootguard.failed || (fm1_boot.p3_rst&4u) || !mps_read_proven() ||
        usb.uboot_req || (usb.config && !usb.suspended)) {
@@ -206,7 +183,7 @@ static void matrix_usb_service(void)
         else {
             sqfat_t fat={.blocks=us_blocks,.sec=us_sec,.read=mxusb_disk_read,
                          .write=mxusb_disk_write,.flush=mxusb_disk_flush};
-            msg=sf_mount(&fat)?"FAT32 REQUIRED":mxusb_browse(&fat);
+            msg=sf_mount(&fat)?"FAT32 REQUIRED":mxusb_browse(&fat,action);
         }
     }
     fm1_usb_host_off();

@@ -1384,6 +1384,7 @@ static void edit_param(uint32_t slot, int32_t steps)
         if (slot == 0u)
             slot = 1u;
     }
+    if(pg->graph==GR_MXB && slot<2u)return; /* read-only labels */
     if(pg->graph==GR_MXM && slot<2u) {
         if(!slot) mxm_ui_lane=(uint8_t)clamp((int32_t)mxm_ui_lane+steps,0,1);
         else mxm_ui_slot=(uint8_t)clamp((int32_t)mxm_ui_slot+steps,0,MXM_SLOTS-1);
@@ -1514,6 +1515,13 @@ static void act_do(void)
         return;
     }
 
+#endif
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+    if(cur_page()->graph==GR_MXB) {
+        ui.act=0;
+        if(c==2u || c==3u)matrix_usb_requested=(uint8_t)(c-1u);
+        return;
+    }
 #endif
     if(cur_page()->graph==GR_MXM) {
         ui.act=0;
@@ -3090,7 +3098,8 @@ static void ui_input_frame(void)
      * and the page under it (HOME's sound, motion recorded), PRESETS could load a sound. They stay for the next pass */
     kq |= lay;
     if (!lay && (s = panel_enc(EN_PRESET)) != 0) {
-        if (gen_on())
+        if (cur_page()->graph==GR_MXB) { /* backup page: no sound changes */ }
+        else if (gen_on())
             gen_knob(0, s);                             /* (GEN: its GENRE, the generator's preset) */
         else if (!ui.home && !ui.menu && !dlg_on() && cur_page()->graph == GR_TRK &&
                  cur_page()->scope == SC_TRK && str_eq(cur_page()->title, "MIXER"))
@@ -3098,7 +3107,7 @@ static void ui_input_frame(void)
         else
             preset_step(s);
     }
-    if (!lay && (s = panel_enc(EN_ALGO)) != 0)     /* ALGORITHM: the selected track, on every page. (0.6.55) Only
+    if (!lay && (s = panel_enc(EN_ALGO)) != 0 && cur_page()->graph!=GR_MXB) /* ALGORITHM: the selected track, on every page. (0.6.55) Only
                                                     * the tracks that play: TRACKS 4 stops at T4 (T5 / T6 asleep) */
         track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, (int32_t)trk_live - 1));
     if (glo) {                                          /* GLO + SELECT: the tempo (0.6.67: the only way, with TAP) */
@@ -3150,7 +3159,7 @@ static void ui_input_frame(void)
         if (ui.home || pg->scope == SC_STEP || pg->scope == SC_TRK || page_desc(pg, k, &hv) ||
             ((pg->graph == GR_USER || pg->graph == GR_MOD || pg->graph == GR_MSEQ) &&
              k == 0u)
-            || pg->graph == GR_MXM || pg->graph == GR_SONG || pg->graph == GR_DXSND || pg->graph == GR_FOCUS || pg->graph == GR_STAGE ||
+            || pg->graph == GR_MXM || (pg->graph == GR_MXB && k>=2u) || pg->graph == GR_SONG || pg->graph == GR_DXSND || pg->graph == GR_FOCUS || pg->graph == GR_STAGE ||
             pg->graph == GR_LIVE) {   /* (not an empty column) */
             ui.hot_col = (uint8_t)k;
             ui.hot_t = 40, ui.knob_ms = fm1_ms;

@@ -35,15 +35,7 @@ static void usb_ui_footer(const char *no,const char *yes){
     action_screen_footer(no,yes);
     lcd_sync();
 }
-/* Selection edits must never clear the whole LCD. The caller's old selection
- * is invalid on entry; only then draw the persistent header and footer. */
-static void usb_ui_actions(int old,int selected){
-    if(old==selected)return;
-    if(old<0)usb_ui_select_header("USB STORAGE");
-    usb_ui_card(68,"LOAD BACKUP",!selected);
-    usb_ui_card(100,"SAVE BACKUP",selected);
-    if(old<0)usb_ui_footer("OCT- CANCEL","OCT+ SELECT");
-}
+/* On entry draw the modal; later selection changes touch only file rows. */
 static void usb_ui_files(const sqfat_named_t *named,uint32_t count,uint32_t old,uint32_t sel){
     if(old==sel)return;
     uint32_t first=(sel/7u)*7u;

@@ -694,6 +694,7 @@ static int engine_edit_grid(void)
             PAGES[ui.page].fam == FAM_FX ||
             PAGES[ui.page].fam == FAM_SCL ||
             PAGES[ui.page].fam == FAM_ARP ||
+            PAGES[ui.page].graph == GR_MXB ||
             glo_parameter_grid());
 }
 /* The large 2x2 EDIT grid used to blit all four 115x94 cells every
@@ -1421,9 +1422,17 @@ static void draw_foot(void)
     if (save_atmos_ui()) {
         const char *name = PAGES[ui.page].title;
 #if MASHINA_MATRIX_DEV
-        const char *group=str_eq(name,"USER")||str_eq(name,"PRESETS")?"SOUND":"PROJECT";
-        const char *label=str_eq(name,"PROJECT")?"PROJECTS":name;
-        const char *page=str_eq(name,"USER")?"1/4":str_eq(name,"PRESETS")?"2/4":str_eq(name,"PROJECT")?"3/4":"4/4";
+        const ch_t *chain=nav_ch(SEC_SAVE);
+        uint32_t cur=nav_cur();
+        const char *group=chain->g[chain->e[cur].g].nm;
+        const char *label=chain->e[cur].nm?chain->e[cur].nm:name;
+        char page[16];fmt_int(page,(int32_t)(cur+1u));
+        uint32_t n=str_len(page);page[n++]='/';fmt_int(page+n,chain->n);
+        /* This footer only changes when entering another SAVE page. */
+        static uint32_t save_foot_sig;
+        uint32_t sig=(cur+1u)*65537u+ux.gen*7919u;
+        if(!ui.force && save_foot_sig==sig)return;
+        save_foot_sig=sig;
 #else
         const char *group = str_eq(name, "USER") || str_eq(name, "PRESETS") ? "SOUND" :
                             str_eq(name, "ARRANGE") || (str_eq(name, "PROJECT") && save_level() == SV_PROJ) ? "PROJECT" : "LIBRARY";
@@ -1996,6 +2005,13 @@ static void draw_columns(void)
 #endif
         draw_act_column(2, "LOAD", used ? T_THEME : T_DIM, ICON_AUTO);
         draw_act_column(3, "SAVE", T_THEME, ICON_AUTO);
+        return;
+    }
+    if(cur_page()->graph==GR_MXB) {
+        draw_column(0,"BACKUP","FULL MXB","",T_VALUE,-1,ICON_NONE);
+        draw_column(1,"STORAGE","USB","",T_VALUE,-1,ICON_NONE);
+        draw_act_column(2,"LOAD",T_THEME,ICON_AUTO);
+        draw_act_column(3,"SAVE",T_THEME,ICON_AUTO);
         return;
     }
     if(cur_page()->graph==GR_MXM) {

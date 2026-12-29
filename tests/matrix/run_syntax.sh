@@ -67,4 +67,6 @@ if errors:
     raise SystemExit("\n".join(errors))
 print("MATRIX target MMIO source boundary audit PASS")
 PY_AUDIT
+"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Ifirmware/src tests/matrix/ui_redraw_test.c -o "$tmp/ui_redraw_test"
+"$tmp/ui_redraw_test"
 echo "MATRIX complete firmware host syntax and all inherited storage gates PASS (not a target binary)"

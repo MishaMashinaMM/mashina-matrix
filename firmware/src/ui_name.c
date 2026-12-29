@@ -20,7 +20,9 @@
  *   KNOB 1       the cursor; KNOB 2 the character at the cursor (SPACE A..Z 0..9 - . _ / # +; at the end: a new one).
  *   LEDs         every key that types or edits is lit; the key whose letters are being cycled blinks.
  * Spaces at either end are dropped when it is written; an empty name: USER the automatic one, PROJECT none. */
-enum { NK_NONE, NK_USER_SAVE, NK_USER_RENAME, NK_PROJ_SAVE, NK_PROJ_RENAME };
+#include "ui_dirty.h"
+
+enum { NK_NONE, NK_USER_SAVE, NK_USER_RENAME, NK_PROJ_SAVE, NK_PROJ_RENAME, NK_USB_SAVE };
 #define NM_LEN 12u
 #define NM_MAX NM_LEN
 #define NM_TAP_MS 800u                                 /* multi-tap: the next letter within this */
@@ -46,7 +48,10 @@ static struct {
 } nm __attribute__((section(".pool")));                /* (zero-initialised; main loop only: off the audio code's .bss) */
 
 static int name_on(void) { return nm.kind != NK_NONE; }
-static uint32_t nm_len_max(void) { return NM_LEN; }
+static uint32_t nm_len_max(void) { return nm.kind==NK_USB_SAVE?8u:NM_LEN; }
+static char nm_usb_result[9];
+static int nm_is_save(void)
+{ return nm.kind==NK_USER_SAVE || nm.kind==NK_PROJ_SAVE || nm.kind==NK_USB_SAVE; }
 static void name_close(void)
 {
     if (nm.kind)
@@ -83,7 +88,12 @@ static void name_open(uint32_t kind, uint32_t slot)
     nm.slot = (uint8_t)slot;
     nm.num = nm.key = nm.rep = 0;
     b[0] = 0;
-    if (kind == NK_USER_SAVE || kind == NK_USER_RENAME) {
+    if(kind==NK_USB_SAVE) {
+        nm_usb_result[0]=0;
+        ui.msg_t=0;ui.msg2[0]=0;
+        str_cpy(nm.ph,"BACK",sizeof nm.ph);
+        str_cpy(b,"BACK",sizeof b);
+    } else if (kind == NK_USER_SAVE || kind == NK_USER_RENAME) {
         uint32_t e = kind == NK_USER_RENAME ? up_engine(slot) : TSEL->eng_req;
         up_auto_name(nm.ph, e, slot);
         if (kind == NK_USER_RENAME)
@@ -223,6 +233,17 @@ static void name_ok(void)
         a++;
     for (z -= a, b[z] = 0; z--;)
         b[z] = nm.s[a + z];
+    if(nm.kind==NK_USB_SAVE) {
+        if(!b[0])str_cpy(b,"BACK",sizeof b);
+        for(unsigned i=0;b[i];++i) {
+            unsigned c=(uint8_t)b[i];
+            if(i>=8 || !((c>='A' && c<='Z') || (c>='0' && c<='9') || c=='-' || c=='_')) {
+                ui_message("A-Z 0-9 - _ ONLY");return;
+            }
+        }
+        str_cpy(nm_usb_result,b,sizeof nm_usb_result);
+        name_close();return;
+    }
     if (transport_busy()) {
         ui_message("STOP TO SAVE");
         return;
@@ -231,7 +252,7 @@ static void name_ok(void)
     case NK_USER_SAVE:
     case NK_USER_RENAME: {
         int rc=up_ui_named(nm.kind==NK_USER_SAVE?2u:3u,nm.slot,b);
-        if(rc && rc!=3){ui.force=1;return;}
+        if(rc && rc!=3)return;
         break;
     }
     case NK_PROJ_SAVE:
@@ -240,13 +261,11 @@ static void name_ok(void)
          * rejected save: the slot is still EMPTY and the user must see why. */
         felucca_dbg.stage=0x34u; /* project SAVE, before flash checkpoints */
         if (project_save_as(nm.slot, b)) {
-            ui.force = 1;
             return;
         }
         break;
     default:
         if (project_rename(nm.slot, b)) {
-            ui.force = 1;
             return;
         }
         break;
@@ -316,7 +335,8 @@ static uint32_t name_leds(void)
 #define NM_CX(i) (12 + 18 * (int32_t)(i))              /* cell i: 18 x 22 at y 18 of the card */
 static void nm_title(char *b)
 {
-    str_cpy(b, nm.kind == NK_USER_SAVE || nm.kind == NK_PROJ_SAVE ? "SAVE " : "NAME ", 8);
+    if(nm.kind==NK_USB_SAVE){str_cpy(b,"SAVE BACKUP",24);return;}
+    str_cpy(b, nm_is_save() ? "SAVE " : "NAME ", 8);
     if (nm.kind <= NK_USER_RENAME)
         up_slot_label(b + 5, nm.slot);
     else
@@ -327,6 +347,10 @@ static void nm_title(char *b)
  * the black keys' five functions; the breadcrumb at the foot (OCT- CANCEL). No icons */
 static void nm_card(uint32_t c, const char *l, const char *v, uint16_t vc)
 {
+    static uint32_t sigs[4];
+    uint32_t sig=str_hash(str_hash(2166136261u,l),v)^((uint32_t)vc*65537u+ux.gen*7919u);
+    if(!ui.force && sigs[c]==sig)return;
+    sigs[c]=sig;
     cv_begin(CARD_W, LZ_CARD_H, T_BG);
     if (!ux.skin)                                      /* (0.9.0) BOTTOM, HUD: no box, as their dialogs' (NOTICE, DICE) */
         cv_rect(0, 0, CARD_W, LZ_CARD_H, T_RAISE);
@@ -345,8 +369,23 @@ static void nm_draw_field(void)
     nm_card(1, "CHAR", c[0] == ' ' ? "_" : c, T_TEXT);
     fmt_int(b, nm.len);
     nm_card(2, "LEN", b, nm.len >= nm_len_max() ? T_ACCENT : T_TEXT);
-    nm_card(3, "OCT +", nm.kind == NK_USER_SAVE || nm.kind == NK_PROJ_SAVE ? "SAVE" : "WRITE",
+    nm_card(3, "OCT +", nm_is_save() ? "SAVE" : "WRITE",
             T_ACCENT);                                 /* (WRITE: the new name; SET: the lyric) */
+}
+/* Hash the actual pixels of small visual regions. The shared canvas is
+ * temporary; no second framebuffer. Stable cells never reach the LCD. */
+static void nm_panel_rect(unsigned k,unsigned x,unsigned y,unsigned w,unsigned h)
+{
+    static uint32_t sigs[40];
+    int changed=ui_dirty16(&sigs[k],cv_px+y*cv_w+x,cv_w,w,h);
+    if(ui.force || !changed)return; /* initial panel is transferred once below */
+    GFX_HOOK_SENT(w*h);
+#ifdef LCD_HAS_STRIDE
+    lcd_blit_stride(x,NM_GRAPH_Y+y,w,h,cv_px+y*cv_w+x,cv_w);
+#else
+    for(unsigned r=0;r<h;r++)
+        lcd_blit(x,NM_GRAPH_Y+y+r,w,1,cv_px+(y+r)*cv_w+x);
+#endif
 }
 static void nm_draw_panel(void)
 {
@@ -362,7 +401,7 @@ static void nm_draw_panel(void)
     nm_title(b);
     cv_text(10, 6 - AF_X_CAP_Y, &AF_X, b, T_THEME);
     cv_text_r(230, 6 - AF_X_CAP_Y, &AF_X, nm.num ? "123" : "ABC", T_ACCENT, RGB(0,0,0));
-    for (i = 0; i < NM_LEN; i++) { /* name cells */
+    for (i = 0; i < nm_len_max(); i++) { /* name cells */
         int32_t x = NM_CX(i);
         uint32_t q = i + w0;
         char c[2] = {empty ? nm.ph[i] : q < nm.len ? nm.s[q] : 0, 0};
@@ -381,8 +420,8 @@ static void nm_draw_panel(void)
             cv_text_in(x, 16 + CAP_IN(M, 24), 17, &AF_M, c, fg, bg);
         }
     }
-    if (nm.cur - w0 >= NM_LEN) /* cursor past end */
-        cv_rect(NM_CX(NM_LEN) - 1, 16, 2, 24, T_ACCENT);
+    if (nm.cur - w0 >= nm_len_max()) /* cursor past end */
+        cv_rect(NM_CX(nm_len_max()) - 1, 16, 2, 24, T_ACCENT);
     if (nm.key) {                                      /* the cycling key's characters: typed THEME, next ACCENT */
         const char *g = nm_group(nm.key - 1u);
         uint32_t n = str_len(g);
@@ -417,7 +456,17 @@ static void nm_draw_panel(void)
         cv_text_in(x, y + 16 - AF_X_CAP_Y, 42, &AF_X, i == NB_LEFT ? "<" : i == NB_RIGHT ? ">" : i == NB_SPACE ? "SPACE" :
                    i == NB_DEL ? "DEL" : nm.num ? "ABC" : "123", T_INK, T_KEY);
     }
-    cv_blit(0, NM_GRAPH_Y);
+    /* Title / mode, individual character cells (including end cursor),
+     * hint, each white key and each black key. Nothing else can change. */
+    unsigned region=0;
+    nm_panel_rect(region++,0,0,180,16);
+    nm_panel_rect(region++,180,0,60,16);
+    for(unsigned q=0;q<NM_LEN;++q)nm_panel_rect(region++,NM_CX(q),16,18,24);
+    nm_panel_rect(region++,228,16,12,24);
+    nm_panel_rect(region++,0,40,240,21);
+    for(unsigned q=0;q<16;++q)nm_panel_rect(region++,9+28*(q%8),q<8?62:84,26,19);
+    for(unsigned q=0;q<5;++q)nm_panel_rect(region++,9+45*q,108,42,28);
+    if(ui.force)cv_blit(0,NM_GRAPH_Y);
 }
 /* Match the compact SAVE/GLO footer, without touching the NAME editor's
  * keyboard, confirmation, transport guard or the HOME long-press screen. */
@@ -425,7 +474,7 @@ static void nm_draw_foot(void)
 {
 #if MASHINA_SYNTH_ONLY
     action_screen_footer("OCT- CANCEL",
-        nm.kind==NK_USER_SAVE || nm.kind==NK_PROJ_SAVE?"OCT+ SAVE":"OCT+ WRITE");
+        nm_is_save()?"OCT+ SAVE":"OCT+ WRITE");
 #else
     const char *section = "SAVE";
     const char *group = nm.kind == NK_USER_SAVE || nm.kind == NK_USER_RENAME ? "SOUND" : "PROJECT";
@@ -465,6 +514,7 @@ static void name_draw(void)
         char title[24];
         nm_title(title);
         action_screen_header(title,ui.msg_t?ui.msg:
+            nm.kind==NK_USB_SAVE?"8 CHARS / USE KEYS TO TYPE":
             transport_busy()?"STOP TO SAVE":"K1 CURSOR / K2 CHAR");
     }
 #else
@@ -474,7 +524,11 @@ static void name_draw(void)
         nm.sig = sig;
         nm_draw_field();
         nm_draw_panel();
+#if MASHINA_SYNTH_ONLY
+        if(ui.force)nm_draw_foot();
+#else
         nm_draw_foot();
+#endif
     }
     if (ui.msg_t && !--ui.msg_t && ui.msg2[0]) {
         str_cpy(ui.msg, ui.msg2, sizeof ui.msg);
