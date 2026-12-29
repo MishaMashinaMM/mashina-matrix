@@ -1,0 +1,48 @@
+name: MATRIX Studio
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'studio/**'
+      - 'tests/matrix/studio_*'
+      - 'tests/matrix/run_studio.sh'
+      - 'firmware/src/matrix/matrix.c'
+      - 'firmware/src/matrix/matrix.h'
+      - 'tools/matrix_generate.py'
+      - '.github/workflows/matrix-studio.yml'
+  pull_request:
+    paths:
+      - 'studio/**'
+      - 'tests/matrix/studio_*'
+      - 'tests/matrix/run_studio.sh'
+      - 'firmware/src/matrix/matrix.c'
+      - 'firmware/src/matrix/matrix.h'
+      - 'tools/matrix_generate.py'
+      - '.github/workflows/matrix-studio.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: MXT codec, native decoder and spectral tests
+        run: bash tests/matrix/run_studio.sh
+      - name: Install browser smoke-test dependencies
+        run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install --with-deps chromium
+      - name: Exercise Studio in Chromium
+        run: python tests/matrix/studio_browser_test.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MASHINA-MATRIX-Studio
+          path: studio/
+          if-no-files-found: error
