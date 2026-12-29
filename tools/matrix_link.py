@@ -65,9 +65,10 @@ def link_checked(product="MATRIX-DEV", version="v0.1-link", probe=False, write_p
     found=re.search(r"^[0-9a-fA-F]+\s+.*?\s+\.ram_text\s+[0-9a-fA-F]+\s+mps_mutate_ram$",syms,re.M)
     if bool(found)!=persist:errors.append("Persistent preview RAM root mismatch")
     if persist:
-        for sym,sect in (("fm1_c1_main", ".c1_text"),("fm1_mc_box", ".bss")):
+        for sym,sect in (("fm1_c1_main", ".c1_text"),("fm1_mc_box", ".bss"),
+                         ("us_ep0", ".bss"),("us_txb", ".bss"),("us_rxb", ".bss"),("us_sec", ".bss")):
             if not re.search(r"^[0-9a-fA-F]+\s+.*?\s+"+re.escape(sect)+r"\s+[0-9a-fA-F]+\s+"+sym+r"$",syms,re.M):
-                errors.append("Terminal park RAM placement mismatch: "+sym)
+                errors.append("Storage park / USB DMA RAM placement mismatch: "+sym)
     # Verify the three compiled MTR1 byte arrays are exactly the generated
     # banks, located inside the application image rather than writable RAM.
     for bank in ("additive", "fm", "formant"):

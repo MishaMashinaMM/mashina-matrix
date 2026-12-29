@@ -551,6 +551,7 @@ static void fm1_main(void)
         uint32_t m = fm1_ms;
         fm1_wdt_feed();
 #if MASHINA_MATRIX_PERSIST_PREVIEW
+        if(matrix_usb_requested){matrix_usb_service();continue;}
         if(mps_save_poll())continue;
 #endif
         usb_retry(fm1_ms);

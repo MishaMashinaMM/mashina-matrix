@@ -226,7 +226,7 @@ static int mxn_copy(const mxn_storage *s,const mx_source *src,uint32_t at,uint32
  * Both validate full source and capacity BEFORE erase. No rollback:
  * invalidate the sole commit first, write/verify, then publish header.
  * Any failure: remount; never publish stale views or half-written state. */
-static mx_status mxn_replace(const mxn_storage *s,const mx_source *src,unsigned mode,mxn_reader *out)
+static mx_status mxn_replace_checked(const mxn_storage *s,const mx_source *src,unsigned mode,mxn_reader *out,const mxb_info *confirmed)
 {
     if(!out || !mxn_geometry(s) || !s->erase || !s->program ||
        (mode!=MXN_RESTORE_CONFIRMED && mode!=MXN_SAVE_METADATA))return MX_STORE_INVALID;
@@ -234,6 +234,7 @@ static mx_status mxn_replace(const mxn_storage *s,const mx_source *src,unsigned 
     mxn_reader next={.s=s},current;
     int rc=mxb_open(src,&next.info,0);
     if(rc!=MXA_OK)return rc==MXA_IO?MX_STORE_IO:MX_STORE_INVALID;
+    if(confirmed && (next.info.size!=confirmed->size || next.info.crc!=confirmed->crc))return MX_STORE_INVALID;
     next.meta=mxb_metadata_bytes(next.info.projects,next.info.sounds,next.info.motions);
     mx_status st=mxn_mount(s,&current,0);
     if(st==MX_STORE_IO || st==MX_STORE_INVALID)return st;
@@ -265,6 +266,10 @@ static mx_status mxn_replace(const mxn_storage *s,const mx_source *src,unsigned 
     st=mxn_mount(s,out,0);
     if(st!=MX_STORE_OK)return st==MX_STORE_IO?st:MX_STORE_CORRUPT;
     return out->info.crc==next.info.crc?MX_STORE_OK:MX_STORE_CORRUPT;
+}
+static mx_status mxn_replace(const mxn_storage *s,const mx_source *src,unsigned mode,mxn_reader *out)
+{
+    return mxn_replace_checked(s,src,mode,out,0);
 }
 static int mxn_stage(const mxn_storage *s,mxb_info *info,mxb_state *stage,matrix_blob banks[MXA_MAX_BANKS])
 {

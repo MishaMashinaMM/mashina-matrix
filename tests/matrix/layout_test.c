@@ -33,11 +33,15 @@ int main(void)
     assert(mxl_translate(MXL_READ,MXL_END-MXL_BEGIN-1,1,&p)&&p==MXL_END-1);
     for(uint32_t off=0;off<MXL_END-MXL_BEGIN;off+=MXL_SECTOR) {
         assert(mfg_range(MFG_INIT,MXL_ERASE,off,MXL_SECTOR));
+        assert(mfg_range(MFG_RESTORE,MXL_ERASE,off,MXL_SECTOR));
+        assert(!mfg_range(MFG_RESTORE,MXL_ERASE,off+1,MXL_SECTOR));
         assert(!mfg_range(MFG_INIT,MXL_ERASE,off+1,MXL_SECTOR));
         assert(mfg_range(MFG_METADATA,MXL_ERASE,off,MXL_SECTOR)==(off<MXL_META_BYTES));
         assert(!mfg_range(MFG_CLOSED,MXL_ERASE,off,MXL_SECTOR));
         for(uint32_t p=off;p<off+MXL_SECTOR;p+=MXL_PAGE) {
             assert(mfg_range(MFG_INIT,MXL_PROGRAM,p,MXL_PAGE));
+            assert(mfg_range(MFG_RESTORE,MXL_PROGRAM,p,MXL_PAGE));
+            assert(!mfg_range(MFG_RESTORE,MXL_PROGRAM,p+1,MXL_PAGE));
             assert(mfg_range(MFG_METADATA,MXL_PROGRAM,p,MXL_PAGE)==(p<MXL_META_BYTES));
             assert(!mfg_range(MFG_INIT,MXL_PROGRAM,p+1,MXL_PAGE));
             assert(mfg_range(MFG_INIT,MXL_PROGRAM,p+1,MXL_PAGE-1));
@@ -48,6 +52,7 @@ int main(void)
     assert(!mfg_range(MFG_INIT,MXL_PROGRAM,0,0));
     assert(!mfg_range(MFG_INIT,MXL_PROGRAM,MXL_END-MXL_BEGIN,1));
     assert(!mfg_range(MFG_METADATA,MXL_PROGRAM,MXL_META_BYTES,1));
+    assert(!mfg_range(MFG_RESTORE,MXL_PROGRAM,MXL_END-MXL_BEGIN,1));
     assert(!mfg_range(MFG_INIT,MXL_MAP,0,1));
     assert(!mfg_range(99,MXL_ERASE,0,MXL_SECTOR));
     puts("MATRIX persistence gates: initialization and metadata-only boundaries PASS");

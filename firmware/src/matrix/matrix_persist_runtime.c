@@ -3,7 +3,7 @@
  * confirmed saves with quiesced, validated identical-bank rebinding.
  */
 #include "fm1_matrix_persist.h"
-static unsigned matrix_resident_staged;
+static unsigned matrix_resident_staged,mps_restore_dirty;
 static const uint8_t *mps_map(void *ctx,uint32_t off,uint32_t n)
 {
     (void)ctx;uint32_t p;
@@ -35,8 +35,11 @@ static int mps_quiet_ready(void)
 static int mps_erase(void *ctx,uint32_t off)
 {
     (void)ctx;fm1_wdt_feed();
-    if(!mps_quiet_ready() || !mfg_range(mps_mode,MXL_ERASE,off,MXL_SECTOR) ||
-       mps_mutate(MXL_ERASE,off,MXL_SECTOR,&matrix_probe_diag) ||
+    if(!mps_quiet_ready() || !mfg_range(mps_mode,MXL_ERASE,off,MXL_SECTOR)) {
+        mps_mode=MFG_CLOSED;return -1;
+    }
+    if(mps_mode==MFG_RESTORE)mps_restore_dirty=1;
+    if(mps_mutate(MXL_ERASE,off,MXL_SECTOR,&matrix_probe_diag) ||
        mps_compare(off,MXL_SECTOR,0)) {mps_mode=MFG_CLOSED;return -1;}
     return 0;
 }
@@ -123,5 +126,58 @@ static mx_status mps_save_confirmed(void)
     }
     mxn_reader mounted;
     matrix_probe_result.store=(int8_t)mxn_mount(&mps_store,&mounted,0);
+    return st;
+}
+
+
+/* A failed destructive write may have replaced any mapped bank. Do not
+ * inspect old views: factory banks are immutable application data. Reset
+ * bank-dependent directories and references, leaving other live controls. */
+static void mps_restore_fallback(void)
+{
+    matrix_banks_bound=0;
+    memset(matrix_banks,0,sizeof matrix_banks);
+    memset(matrix_bank_sizes,0,sizeof matrix_bank_sizes);
+    memset(matrix_bank_crcs,0,sizeof matrix_bank_crcs);
+    (void)matrix_bind_factory();
+    uint32_t irq=project_quiet_begin();
+    uint32_t rev=projects.revision+1;
+    memset(&projects,0,sizeof projects);projects.revision=rev;
+    memset(&user_sounds,0,sizeof user_sounds);
+    memset(&matrix_motion_library,0,sizeof matrix_motion_library);
+    for(unsigned k=0;k<NTRK;++k) {
+        trk[k].p[P_E0]=trk[k].p[P_E1]=0;
+        trk[k].preset=MXP_PRESET_NONE;
+    }
+    undo_ok=0;undo_slot=PROJ_NO_SLOT;
+    static const uint8_t name[PROJ_NAME_LEN]="RECOVERED";
+    project_active(PROJ_NO_SLOT,name);
+    project_quiet_end(irq);
+    matrix_resident_loaded=0;
+}
+/* Only a locally confirmed, independent USB source reaches this gate.
+ * Fresh hardware proof and the acknowledged RAM park are mandatory. */
+static mx_status mps_restore_confirmed(const mx_source *src,const mxb_info *confirmed)
+{
+    mx_restore_workspace *w=&matrix_restore_workspace;
+    mps_mode=MFG_CLOSED;mps_restore_dirty=0;
+    if(!src || !confirmed || !mps_quiet_ready() || !mps_read_proven())return MX_STORE_INVALID;
+    mxn_reader out;
+    mps_mode=MFG_RESTORE;
+    mx_status st=mxn_replace_checked(&mps_store,src,MXN_RESTORE_CONFIRMED,&out,confirmed);
+    mps_mode=MFG_CLOSED;
+    if(st==MX_STORE_OK) {
+        if(mxn_stage(&mps_store,&w->info,&w->state,w->banks)==MXA_OK &&
+           matrix_rebind_restore(w->banks,MXA_MAX_BANKS) &&
+           mxb_publish_runtime(&w->state,&w->info)==MXA_OK) {
+            matrix_resident_loaded=1;matrix_probe_result.store=MX_STORE_OK;
+            return MX_STORE_OK;
+        }
+        st=MX_STORE_CORRUPT;
+    }
+    if(mps_restore_dirty) {
+        mps_restore_fallback();
+        matrix_probe_result.store=MX_STORE_CORRUPT;
+    }
     return st;
 }

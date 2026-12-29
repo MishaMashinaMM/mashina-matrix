@@ -4,8 +4,18 @@
 #include "matrix_layout.h"
 _Static_assert(MXL_SECTOR==MX_STORE_SECTOR && MXL_PAGE==MX_STORE_PAGE,"NOR geometry");
 _Static_assert(MXL_META_BYTES==MXN_META_BYTES && MXL_END-MXL_BEGIN==MXN_MAX_REGION,"persistent partition geometry");
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+#include "../usb_storage_fat.h"
+#endif
 typedef struct {
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+    union {
+        mxb_state state;
+        sqfat_named_t catalog[sizeof(mxb_state)/sizeof(sqfat_named_t)];
+    };
+#else
     mxb_state state;
+#endif
     mxb_info info;
     matrix_blob banks[MXA_MAX_BANKS];
     mxb_stream stream;

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 #include "matrix/matrix_store.h"
 #include "matrix/matrix_usb.h"
+#include "matrix/matrix_usb_backup.h"
 #include "nor_fixture.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -168,9 +169,18 @@ int main(int argc,char **argv)
     assert(!sf_named_folder(&fat,&folder) && folder==4);
     assert(!sf_named_dir(&fat,folder,entries,4,&count) && count==1 && !strcmp(entries[0].name,"BACK"));
     assert(!mx_usb_catalog(&fat,entries,4,&count) && count==1 && !strcmp(entries[0].name,"WAVES"));
+    mxusb_file random;
+    uint8_t check[777];
+    assert(!mxusb_open(&random,&fat,entries,bank[1].size));
+    assert(!mxusb_read(&random,900,check,sizeof check) && !memcmp(check,bank[1].p+900,sizeof check));
+    assert(!mxusb_read(&random,11,check,sizeof check) && !memcmp(check,bank[1].p+11,sizeof check));
+    assert(!mxusb_read(&random,bank[1].size-sizeof check,check,sizeof check) &&
+        !memcmp(check,bank[1].p+bank[1].size-sizeof check,sizeof check));
+    assert(mxusb_read(&random,bank[1].size,check,1));
     before=nor.ops;
     for(unsigned broken=1;broken<=3;++broken) {
         disk.broken=broken;
+        assert(mxusb_open(&random,&fat,entries,bank[1].size));
         assert(mx_usb_import(&fat,entries,&store,4,&snap)==MX_STORE_IO);
         assert(nor.ops==before);
     }

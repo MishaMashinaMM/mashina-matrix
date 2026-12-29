@@ -10,3 +10,8 @@ python3 tools/matrix_generate.py additive "$tmp/c.MTX" --width 8 --height 8
     -fsanitize=undefined -fno-sanitize-recover=all -Ifirmware/src \
     tests/matrix/storage_test.c firmware/src/matrix/matrix.c firmware/src/matrix/matrix_store.c -o "$tmp/test"
 "$tmp/test" "$tmp/a.MTX" "$tmp/b.MTX" "$tmp/c.MTX"
+
+"${CC:-cc}" -std=c11 -O2 -g -Wall -Wextra -Werror -Wno-unused-function \
+    -fsanitize=undefined -fno-sanitize-recover=all -Ifirmware/src \
+    tests/matrix/usb_backup_write_test.c -o "$tmp/usb-backup"
+"$tmp/usb-backup"

@@ -16,7 +16,10 @@ static int sf_wr(sqfat_t *f,uint32_t lba){
 static int sf_sync(sqfat_t *f){return !f->flush||f->flush(f->ctx);}
 /* Restrict names to portable 8.3 uppercase ASCII. */
 static int sf_short_name(const char *s,uint8_t *out){
-    memset(out,' ',8);memcpy(out+8,"MFB",3);
+    #ifndef SF_SAVE_EXTENSION
+#define SF_SAVE_EXTENSION "MFB"
+#endif
+    memset(out,' ',8);memcpy(out+8,SF_SAVE_EXTENSION,3);
     if(!s[0])return -1;
     for(uint32_t i=0;s[i];i++){
         unsigned c=(uint8_t)s[i];

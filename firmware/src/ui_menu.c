@@ -442,6 +442,9 @@ static const char *menu_short(uint32_t row)          /* a card's label: a whole 
     return MI_NAME[row];
 }
 /* the panel's line under a row: what it does, in plain words; a value's own (v) where the values differ in kind */
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+static uint8_t matrix_usb_requested;
+#endif
 static const struct { uint8_t row, v; const char *s; } MI_HELP[] = {
     {MI_COLOR, 255, "THE SCREEN'S COLOURS"},
     {MI_SKIN, 0, "VALUES ON TOP, THE PICTURE BELOW"},
@@ -497,6 +500,7 @@ static const struct { uint8_t row, v; const char *s; } MI_HELP[] = {
     {MI_CLOCK, 255, "320 MHZ IF IT CRASHES (RESTART)"},
     {MI_PANEL, 255, "OCT+: TEACH EACH BUTTON AND KNOB"},
     {MI_ABOUT, 255, "OCT+: VERSION, LOAD, CREDITS"},
+    {MI_MXB, 255, "OCT+: USB LOAD / SAVE MXB"},
 };
 static const char *menu_help(uint32_t row)
 {
@@ -719,6 +723,10 @@ static void menu_input(uint32_t oct)                  /* oct: ui_input.c oct_tap
             panel_setup();
             scrn.idle = fm1_ms;                         /* (SCREEN OFF: its own loop had the input) */
             ui.force = 1;
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+        } else if (ui.menu_sel==MI_MXB) {
+            matrix_usb_requested=1;
+#endif
         } else {                                       /* MI_ABOUT */
             ui.menu = 2;
             ui.menu_scroll = 0;

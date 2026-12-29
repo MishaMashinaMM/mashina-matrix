@@ -29,7 +29,7 @@ static int matrix_publish_banks(const matrix_blob *blobs, unsigned count, int sa
     unsigned active = 0;
     for (unsigned i = 0; i < count; ++i) active += checked[i].payload != 0;
     if (!active) return 0;
-    if (same) for (unsigned i=0;i<MATRIX_BANK_SLOTS;++i) {
+    if (same==1) for (unsigned i=0;i<MATRIX_BANK_SLOTS;++i) {
         uint32_t n=checked[i].payload?(uint32_t)blobs[i].length:0;
         if(n!=matrix_bank_sizes[i])return 0;
         if(n && (~mx_crc_update(UINT32_MAX,blobs[i].bytes,n)!=matrix_bank_crcs[i] ||
@@ -52,6 +52,13 @@ static int matrix_bind_banks(const matrix_blob *blobs, unsigned count)
 static int matrix_rebind_same(const matrix_blob *blobs, unsigned count)
 {
     return matrix_publish_banks(blobs,count,1);
+}
+
+/* A different bank set may be published only by the fully verified,
+ * quiesced whole-archive restore coordinator. Never read old XIP views. */
+static int matrix_rebind_restore(const matrix_blob *blobs,unsigned count)
+{
+    return matrix_publish_banks(blobs,count,2);
 }
 
 /* First target preview: resident banks live in the ordinary application

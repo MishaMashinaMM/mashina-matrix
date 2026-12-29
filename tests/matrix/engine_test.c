@@ -454,7 +454,9 @@ static void test_backup_persistence(void)
     test_bytes second={newer.data,newer.size};mx_source next=bytes_source(&second);
     uint32_t before=nor.ops;
     assert(mxn_replace(&store,&next,MXN_SAVE_METADATA,&snap)==MX_STORE_INVALID && nor.ops==before);
-    assert(mxn_replace(&store,&next,MXN_RESTORE_CONFIRMED,&snap)==MX_STORE_OK);
+    assert(mxn_replace_checked(&store,&next,MXN_RESTORE_CONFIRMED,&snap,&prior.info)==MX_STORE_INVALID && nor.ops==before);
+    mxb_info confirmed;assert(mxb_open(&next,&confirmed,0)==MXA_OK);
+    assert(mxn_replace_checked(&store,&next,MXN_RESTORE_CONFIRMED,&snap,&confirmed)==MX_STORE_OK);
     unsigned operations=nor.ops-before;
     uint32_t newcrc=snap.info.crc;
     assert(newcrc!=prior.info.crc && operations>2 && snap.physical[0]==prior.physical[0]);
@@ -514,9 +516,7 @@ static void test_backup_persistence(void)
     /* Explicit confirmed backup restore replaces damaged state. */
     assert(mxn_replace(&store,&src,MXN_RESTORE_CONFIRMED,&snap)==MX_STORE_OK);
     assert(mxn_stage(&store,&info,&stage,banks)==MXA_OK && !mxb_stage_ready(&stage,&info));
-    memset(matrix_banks,0,sizeof matrix_banks);
-    memset(matrix_bank_sizes,0,sizeof matrix_bank_sizes);memset(matrix_bank_crcs,0,sizeof matrix_bank_crcs);
-    for(unsigned i=0;i<8;++i)if(banks[i].bytes)fixture_bank(i,banks[i].bytes,(uint32_t)banks[i].length);
+    assert(matrix_rebind_restore(banks,8));
     assert(mxb_stage_ready(&stage,&info) && mxp_restore(stage.live.b,MXP_BYTES)==MXP_OK);
     assert(trk[0].p[P_MX_A_PATH]==MX_PATH_ORBIT);
 

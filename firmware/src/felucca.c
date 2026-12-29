@@ -254,4 +254,7 @@
 #include "console.c"
 #endif
 #include "master.c"              /* the MASTER pot (#137: read before the audio starts) */
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+#include "matrix/matrix_usb_runtime.c"
+#endif
 #include "main.c"
