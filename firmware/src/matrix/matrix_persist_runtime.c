@@ -130,6 +130,95 @@ static mx_status mps_save_confirmed(void)
 }
 
 
+/* Fast advisory reference indicators for the UI; the confirmed
+ * transaction validates every complete record again, under quiescence. */
+static int mps_perf_ref(const uint8_t *b,unsigned slot)
+{
+    unsigned a=mxp_index(P_E0),z=mxp_index(P_E1);
+    for(unsigned i=0;i<NTRK;++i) {
+        const uint8_t *t=b+MXP_TRACK+i*MXP_TRACK_BYTES;
+        if(t[a]==slot || t[z]==slot)return 1;
+    }
+    return 0;
+}
+static unsigned mps_bank_refs(unsigned slot)
+{
+    if(slot>=MXA_MAX_BANKS)return 7u;
+    unsigned flags=0;
+    for(unsigned i=0;i<NTRK;++i)
+        if(motion_base_value(&trk[i],P_E0)==(int32_t)slot ||
+           motion_base_value(&trk[i],P_E1)==(int32_t)slot ||
+           trk[i].p[P_E0]==(int32_t)slot || trk[i].p[P_E1]==(int32_t)slot)flags|=1u;
+    for(unsigned i=0;i<MXS_SLOTS;++i)if(mxs_used(&user_sounds,i) &&
+        (user_sounds.record[i].b[MXS_PARAM]==slot || user_sounds.record[i].b[MXS_PARAM+1]==slot))flags|=2u;
+    for(unsigned i=0;i<MXP_SLOTS;++i)if(mxps_used(&projects,i) &&
+        mps_perf_ref(projects.record[i].b,slot))flags|=4u;
+    return flags;
+}
+static const char *mps_remove_block(unsigned slot)
+{
+    if(!mps_read_proven())return "STORAGE LOCKED";
+    if(!matrix_resident_loaded)return "SAVE ALL FIRST";
+    if(matrix_probe_result.store!=MX_STORE_OK)return "STORAGE LOCKED";
+    if(slot>=MXA_MAX_BANKS || !matrix_bank_sizes[slot])return "EMPTY BANK";
+    if(mps_bank_refs(slot))return "BANK IN USE";
+    unsigned count=0;for(unsigned i=0;i<MXA_MAX_BANKS;++i)count+=matrix_bank_sizes[i]!=0;
+    return count<=1?"KEEP ONE MATRIX":0;
+}
+static mx_status mps_remove_confirmed(unsigned slot)
+{
+    mx_restore_workspace *w=&matrix_restore_workspace;
+    mps_mode=MFG_CLOSED;
+    if(!mps_quiet_ready() || mps_remove_block(slot))return MX_STORE_INVALID;
+    mxn_reader old,out;
+    if(mxn_mount(&mps_store,&old,0)!=MX_STORE_OK)return MX_STORE_INVALID;
+    for(unsigned i=0;i<MXA_MAX_BANKS;++i)
+        if(old.info.sizes[i]!=matrix_bank_sizes[i] || old.info.crcs[i]!=matrix_bank_crcs[i] ||
+           (old.info.sizes[i] && mxa_resident(i)!=mps_map(0,old.physical[i],old.info.sizes[i])))
+            return MX_STORE_INVALID;
+    if(!mxp_capture(&w->state.live,proj_name) || !mxd_capture_runtime(&w->state.device) ||
+       mxi_remove_prepare(slot,&w->state.live,&projects,&user_sounds,&matrix_motion_library,
+                          &w->state.device,&w->stream)!=MXA_OK)return MX_STORE_INVALID;
+    mx_source src=mxb_stream_source(&w->stream);mxb_info confirmed;
+    if(mxb_open(&src,&confirmed,0)!=MXA_OK)return MX_STORE_INVALID;
+    /* The existing physical gate permits metadata sectors ONLY. */
+    mps_mode=MFG_METADATA;
+    mx_status st=mxn_replace_checked(&mps_store,&src,MXN_REMOVE,&out,&confirmed);
+    mps_mode=MFG_CLOSED;
+    if(st==MX_STORE_OK) {
+        memset(w->banks,0,sizeof w->banks);
+        for(unsigned i=0;i<MXA_MAX_BANKS;++i)if(out.info.sizes[i])
+            w->banks[i]=(matrix_blob){mps_map(0,out.physical[i],out.info.sizes[i]),out.info.sizes[i]};
+        if(matrix_rebind_restore(w->banks,MXA_MAX_BANKS)) {
+            /* Undo is transient, not a saved project. Invalidate it only
+             * if it refers to the removed bank. */
+            if(undo_ok && mps_perf_ref(project_undo.b,slot)) {
+                undo_ok=0;undo_slot=PROJ_NO_SLOT;
+            }
+            matrix_probe_result.store=MX_STORE_OK;
+            return MX_STORE_OK;
+        }
+        st=MX_STORE_CORRUPT;
+    }
+    /* Metadata-only failure cannot have erased a bank extent. Keep the
+     * working views only when independently revalidated; old or new
+     * committed metadata may be unavailable after interrupted writes. */
+    for(unsigned i=0;i<MXA_MAX_BANKS;++i)
+        w->banks[i]=(matrix_blob){mxa_resident(i),matrix_bank_sizes[i]};
+    if(!matrix_rebind_same(w->banks,MXA_MAX_BANKS)) {
+        memset(matrix_banks,0,sizeof matrix_banks);
+        memset(matrix_bank_sizes,0,sizeof matrix_bank_sizes);
+        memset(matrix_bank_crcs,0,sizeof matrix_bank_crcs);
+        matrix_probe_result.status=MXQ_MISMATCH;
+    }
+    matrix_probe_result.store=(int8_t)mxn_mount(&mps_store,&out,0);
+    /* If commit changed but publication failed, refuse further mutations
+     * until reboot/independent restore, rather than trusting stale IDs. */
+    if(matrix_probe_result.store==MX_STORE_OK &&
+       out.info.sizes[slot]!=matrix_bank_sizes[slot])matrix_probe_result.store=MX_STORE_CORRUPT;
+    return st;
+}
+
 /* A failed destructive write may have replaced any mapped bank. Do not
  * inspect old views: factory banks are immutable application data. Reset
  * bank-dependent directories and references, leaving other live controls. */

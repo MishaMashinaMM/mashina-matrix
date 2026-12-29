@@ -21,8 +21,8 @@ import matrix_layout
 
 LOADER_REF = "a62e64c89900ccaf4d232723caae16bb0857c374"
 PRODUCT = "FM-1_950"
-VERSION = "v0.7.2-archives"
-FILENAME = "MASHINA-MATRIX-v0.7.2-archives.fwsc"
+VERSION = "v0.8-storage"
+FILENAME = "MASHINA-MATRIX-v0.8-storage.fwsc"
 APP_FIRST, APP_END, CAPACITY = 0x4000, 0x93000, 0x100000
 
 def audit_install(loader, package, flash_image, work):
@@ -134,9 +134,9 @@ def main():
         "Old-chip only. Modify sounds/projects/motions; hold HOME+SAVE for two seconds, release all buttons, then hold PLAY two seconds. OCT- cancels.\n"
         "INIT + SAVE ALL is destructive to prior user data; subsequent SAVE ALL replaces metadata only. Back up existing performance data externally before testing.\n"
         "After SAVE ALL OK, play immediately and save again without restarting. Do not disconnect power during saving. Stop testing on SAVE ALL FAILED.\n"
-        "After repeated in-session saves, power cycle once to verify persistence. In ABOUT verify RESIDENT DATA LOADED and the latest edits. USB MXB backup: SAVE > USB STORAGE (SELECT, page 6/6), K1 BACKUP; K3 LOAD, K4 SAVE, OCT+ confirm; regular musical-key NAME popup; powered OTG, FAT32, MATRIX folder.\n"
+        "After repeated in-session saves, power cycle once to verify persistence. In ABOUT verify RESIDENT DATA LOADED and the latest edits. USB MXB backup: SAVE > USB STORAGE (SELECT, page 6/7), K1 BACKUP; K3 LOAD, K4 SAVE, OCT+ confirm; regular musical-key NAME popup; powered OTG, FAT32, MATRIX folder.\n"
         "K1 SOUND MXS, SET MXC, PROJECT MXP, MATRIX MXT, MOTION MXM; K2 contextual selection, ALGORITHM track for SOUND/MOTION; K3 LOAD / K4 SAVE, OCT+; individual imports retain unrelated banks and commit without reboot. Back up first. After host mode exits, you may leave the adapter plugged in.\n"
-        "Local SAVE ALL and USB MXB export/restore passed on old-chip hardware. Test all six file types on SAVE > USB STORAGE using docs/MATRIX-USB-BACKUP.md.\n")
+        "Local SAVE ALL and USB MXB export/restore passed on old-chip hardware. Test all six file types on SAVE > USB STORAGE and protected unused-bank removal on SAVE > BANK STORAGE (7/7) using docs/MATRIX-USB-BACKUP.md.\n")
     shutil.copytree(build.SRC/"LICENSES",dest/"LICENSES")
     for n in ("LICENSE","LICENSING.md"):
         shutil.copy(build.SRC/n,dest/n)

@@ -215,12 +215,12 @@ static int mxa_open(const mx_source *s,mxa_info *out)
 /* Build the protected-empty mask from actual state and saved slots.
  * Caller snapshots live controls and directories while quiesced. A stale
  * bank dependency blocks the import instead of silently altering a sound. */
-static int mxa_protected_empty(const mx_performance *live,const mxp_slots *projects,
+static int mxa_reference_mask(const mx_performance *live,const mxp_slots *projects,
                                const mxs_directory *sounds,unsigned *out)
 {
     if(!live || !projects || !sounds || !out || (projects->used&~((1u<<MXP_SLOTS)-1u))) return MXA_BAD;
     if(mxp_validate(live->b,MXP_BYTES)!=MXP_OK) return MXA_BAD;
-    unsigned used=mxa_required(MXA_PERFORMANCE,live->b), empty=0;
+    unsigned used=mxa_required(MXA_PERFORMANCE,live->b);
     for(unsigned i=0;i<MXP_SLOTS;++i) if(mxps_used(projects,i)) {
         const uint8_t *b=projects->record[i].b;
         if(mxp_validate(b,MXP_BYTES)!=MXP_OK) return MXA_BAD;
@@ -231,6 +231,13 @@ static int mxa_protected_empty(const mx_performance *live,const mxp_slots *proje
         if(mxs_validate(b,MXS_BYTES)!=MXP_OK) return MXA_BAD;
         used|=mxa_required(MXA_SOUND,b);
     }
+    *out=used;return MXA_OK;
+}
+static int mxa_protected_empty(const mx_performance *live,const mxp_slots *projects,
+                               const mxs_directory *sounds,unsigned *out)
+{
+    unsigned used=0,empty=0;
+    if(!out || mxa_reference_mask(live,projects,sounds,&used)!=MXA_OK)return MXA_BAD;
     for(unsigned i=0;i<MXA_MAX_BANKS;++i) if(!matrix_bank_sizes[i]) empty|=1u<<i;
     *out=used&empty;return MXA_OK;
 }

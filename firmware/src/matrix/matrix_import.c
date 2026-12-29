@@ -95,3 +95,36 @@ static int mxi_stage(const mx_source *src,unsigned kind,unsigned track,unsigned 
     if(mxa_crc(src,0,src->size,&after)!=MXA_OK)return MXA_IO;
     return before==after?MXA_OK:MXA_BAD;
 }
+
+
+/* Reclaim only a populated, unreferenced logical slot. The retained bank
+ * views stay stable, and a duplicate alias continues owning its extent.
+ * No physical erase or change to live controls occurs here. */
+static int mxi_remove_prepare(unsigned slot,const mx_performance *live,const mxp_slots *projects,
+                              const mxs_directory *sounds,const mxm_directory *motions,
+                              const mx_device *device,mxb_stream *stream)
+{
+    unsigned refs=0,count=0;
+    if(slot>=MXA_MAX_BANKS || !matrix_bank_sizes[slot] ||
+       mxa_reference_mask(live,projects,sounds,&refs)!=MXA_OK ||
+       (refs&(1u<<slot)))return MXA_BAD;
+    for(unsigned i=0;i<MXA_MAX_BANKS;++i)count+=matrix_bank_sizes[i]!=0;
+    if(count<=1)return MXA_BAD; /* engine requires at least one real matrix */
+    uint32_t sizes[MXA_MAX_BANKS],crcs[MXA_MAX_BANKS];
+    memcpy(sizes,matrix_bank_sizes,sizeof sizes);memcpy(crcs,matrix_bank_crcs,sizeof crcs);
+    sizes[slot]=crcs[slot]=0;
+    return mxb_prepare_with(live,projects,sounds,motions,device,stream,sizes,crcs,0,0);
+}
+static uint32_t mxi_pool_used(void)
+{
+    uint32_t total=0;
+    for(unsigned i=0;i<MXA_MAX_BANKS;++i)if(matrix_bank_sizes[i]) {
+        unsigned j;
+        /* Validated resident identities are canonical; aliases share one
+         * physical extent. No waveform byte scan in the UI render loop. */
+        for(j=0;j<i;++j)if(matrix_bank_sizes[j]==matrix_bank_sizes[i] &&
+            matrix_bank_crcs[j]==matrix_bank_crcs[i])break;
+        if(j==i)total+=mxn_round(matrix_bank_sizes[i]);
+    }
+    return total;
+}

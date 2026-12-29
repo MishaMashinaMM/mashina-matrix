@@ -310,7 +310,7 @@ static void fixture_bank(unsigned i,const uint8_t *p,uint32_t n)
 }
 /* Full physical address-space simulation. Deliberately distinct outside
  * bytes detect a bad adapter offset, not just relative-arena corruption. */
-typedef struct { uint8_t data[MXL_CAPACITY];unsigned writes,bank_writes; } layout_nor;
+typedef struct { uint8_t data[MXL_CAPACITY];unsigned writes,bank_writes,fail_write; } layout_nor;
 static int layout_read(void *ctx,uint32_t off,uint8_t *dst,uint32_t n)
 {
     layout_nor *f=ctx;uint32_t p;
@@ -326,12 +326,14 @@ static int layout_erase(void *ctx,uint32_t off)
 {
     layout_nor *f=ctx;uint32_t p;
     if(!mxl_translate(MXL_ERASE,off,MXL_SECTOR,&p)) return -1;
+    if(f->fail_write && f->writes+1u==f->fail_write)return -1;
     memset(f->data+p,255,MXL_SECTOR);++f->writes;f->bank_writes+=off>=MXL_META_BYTES;return 0;
 }
 static int layout_program(void *ctx,uint32_t off,const uint8_t *src,uint32_t n)
 {
     layout_nor *f=ctx;uint32_t p;
     if(!mxl_translate(MXL_PROGRAM,off,n,&p)) return -1;
+    if(f->fail_write && f->writes+1u==f->fail_write)return -1;
     for(uint32_t i=0;i<n;++i) {
         assert((f->data[p+i]&src[i])==src[i]);f->data[p+i]&=src[i];
     }
@@ -688,6 +690,83 @@ static void test_partial_imports(void)
     memcpy(matrix_banks,views,sizeof views);memcpy(matrix_bank_sizes,sizes,sizeof sizes);
     memcpy(matrix_bank_crcs,crcs,sizeof crcs);assert(mxp_restore(original.b,MXP_BYTES)==MXP_OK);
     puts("MATRIX USB partial imports: MXS/MXC/MXP/MXT/MXM, real mixed source, protected silence, retained extents, commit and source substitution PASS");
+}
+static void test_bank_removal(void)
+{
+    mx_performance original;assert(mxp_capture(&original,"ORIGINAL"));
+    mx_bank saved[8];uint32_t sizes[8],crcs[8];
+    memcpy(saved,matrix_banks,sizeof saved);memcpy(sizes,matrix_bank_sizes,sizeof sizes);
+    memcpy(crcs,matrix_bank_crcs,sizeof crcs);
+    memset(matrix_banks,0,sizeof matrix_banks);memset(matrix_bank_sizes,0,sizeof matrix_bank_sizes);
+    memset(matrix_bank_crcs,0,sizeof matrix_bank_crcs);
+    fixture_bank(0,matrix_factory_additive,sizeof matrix_factory_additive);
+    fixture_bank(1,matrix_factory_fm,sizeof matrix_factory_fm);
+    fixture_bank(2,matrix_factory_formant,sizeof matrix_factory_formant);
+    fixture_bank(3,matrix_factory_additive,sizeof matrix_factory_additive); /* alias */
+    uint32_t len;uint8_t *large=large_bank(3,matrix_factory_additive,&len);
+    fixture_bank(4,large,len);
+    static mxb_state base,stage;memset(&base,0,sizeof base);
+    for(unsigned i=0;i<NTRK;++i)trk[i].p[P_E0]=trk[i].p[P_E1]=0;
+    trk[0].p[P_E0]=1;mx_sound sound;
+    assert(mxs_capture(&sound,&trk[0],"KEEP SOUND") && mxs_save(&base.sounds,7,&sound));
+    trk[0].p[P_E0]=2;mx_performance project;
+    assert(mxp_capture(&project,"KEEP PROJECT") && mxps_save(&base.projects,2,&project));
+    trk[0].p[P_E0]=0;assert(mxp_capture(&base.live,"REMOVE TEST"));mxd_init(&base.device);mxd_seal(&base.device);
+    static mxb_stream stream;
+    for(unsigned i=0;i<3;++i)
+        assert(mxi_remove_prepare(i,&base.live,&base.projects,&base.sounds,&base.motions,&base.device,&stream)==MXA_BAD);
+    assert(mxi_remove_prepare(5,&base.live,&base.projects,&base.sounds,&base.motions,&base.device,&stream)==MXA_BAD);
+    assert(mxb_prepare(&base.live,&base.projects,&base.sounds,&base.motions,&base.device,&stream)==MXA_OK);
+    mx_source src=mxb_stream_source(&stream);
+    static layout_nor f;memset(&f,0,sizeof f);memset(f.data,255,sizeof f.data);
+    mxn_storage store={&f,layout_read,layout_erase,layout_program,layout_map,MXL_END-MXL_BEGIN};
+    mxn_reader old,next;assert(mxn_replace(&store,&src,MXN_REMOVE,&old)==MX_STORE_INVALID && !f.writes);
+    assert(mxn_replace(&store,&src,MXN_RESTORE_CONFIRMED,&old)==MX_STORE_OK);
+    assert(old.physical[0]==old.physical[3]);uint32_t released=old.physical[4];
+    mxb_info info;matrix_blob banks[8];
+    assert(mxn_stage(&store,&info,&stage,banks)==MXA_OK && matrix_rebind_restore(banks,8));
+    uint32_t pool=mxi_pool_used();unsigned writes=f.writes,bw=f.bank_writes;
+    assert(mxn_replace(&store,&src,MXN_REMOVE,&next)==MX_STORE_INVALID && f.writes==writes);
+    /* Refuse a valid prospective archive that drops TWO slots, before erase. */
+    uint32_t ss[8],cc[8];memcpy(ss,matrix_bank_sizes,sizeof ss);memcpy(cc,matrix_bank_crcs,sizeof cc);
+    ss[3]=ss[4]=cc[3]=cc[4]=0;
+    assert(mxb_prepare_with(&base.live,&base.projects,&base.sounds,&base.motions,&base.device,
+                           &stream,ss,cc,0,0)==MXA_OK);
+    src=mxb_stream_source(&stream);
+    assert(mxn_replace(&store,&src,MXN_REMOVE,&next)==MX_STORE_INVALID && f.writes==writes);
+    for(unsigned slot=3;slot<=4;++slot) {
+        assert(mxi_remove_prepare(slot,&base.live,&base.projects,&base.sounds,&base.motions,&base.device,&stream)==MXA_OK);
+        src=mxb_stream_source(&stream);assert(mxb_open(&src,&info,0)==MXA_OK);
+        /* Interrupted metadata erase never touches any waveform sector. */
+        static layout_nor trial;trial=f;trial.fail_write=trial.writes+2u;
+        mxn_storage ts={&trial,layout_read,layout_erase,layout_program,layout_map,MXL_END-MXL_BEGIN};
+        mxn_reader interrupted;
+        assert(mxn_replace_checked(&ts,&src,MXN_REMOVE,&interrupted,&info)!=MX_STORE_OK);
+        assert(trial.bank_writes==bw && !memcmp(trial.data+MXL_BEGIN+MXL_META_BYTES,
+               f.data+MXL_BEGIN+MXL_META_BYTES,MXL_BANK_BYTES));
+        assert(mxn_mount(&ts,&interrupted,0)!=MX_STORE_OK);
+        assert(mxn_replace_checked(&store,&src,MXN_REMOVE,&next,&info)==MX_STORE_OK && f.bank_writes==bw);
+        assert(!next.info.sizes[slot]);
+        for(unsigned i=0;i<8;++i)if(next.info.sizes[i])assert(old.physical[i]==next.physical[i]);
+        assert(mxn_stage(&store,&info,&stage,banks)==MXA_OK && matrix_rebind_restore(banks,8));
+        assert(!memcmp(stage.live.b,base.live.b,MXP_BYTES) && stage.sounds.used==base.sounds.used &&
+               !memcmp(stage.projects.record[2].b,base.projects.record[2].b,MXP_BYTES));
+        assert(mxi_pool_used()==(slot==3?pool:pool-mxn_round(len)));
+        old=next;
+    }
+    /* Use the reclaimed physical hole for a different independent bank. */
+    uint32_t newlen;uint8_t *replacement=large_bank(3,matrix_factory_formant,&newlen);
+    test_bytes bytes={replacement,newlen};mx_source file=bytes_source(&bytes);unsigned slot=99;
+    assert(mxi_stage(&file,MXU_BANK,0,0,0,&stage,&stream,&slot)==MXA_OK && slot==3);
+    src=mxb_stream_source(&stream);assert(mxb_open(&src,&info,0)==MXA_OK);
+    assert(mxn_replace_checked(&store,&src,MXN_IMPORT,&next,&info)==MX_STORE_OK && next.physical[slot]==released);
+    for(unsigned i=0;i<3;++i)assert(next.physical[i]==old.physical[i]);
+    assert(mxn_stage(&store,&info,&stage,banks)==MXA_OK && matrix_rebind_restore(banks,8));
+    assert(mxi_pool_used()==pool);
+    memcpy(matrix_banks,saved,sizeof saved);memcpy(matrix_bank_sizes,sizes,sizeof sizes);
+    memcpy(matrix_bank_crcs,crcs,sizeof crcs);assert(mxp_restore(original.b,MXP_BYTES)==MXP_OK);
+    free(large);free(replacement);
+    puts("MXN1 removal: live/sound/project protection, alias accounting, exact one-slot metadata-only commit and reuse of released extent PASS");
 }
 static void test_single_copy_capacity(void)
 {
@@ -1180,6 +1259,7 @@ int main(int argc,char **argv)
     test_backup_persistence();
     test_usb_ui_selection();
     test_partial_imports();
+    test_bank_removal();
     test_single_copy_capacity();
     test_persist_fragmentation();
     test_matrix_motion();

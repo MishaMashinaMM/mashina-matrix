@@ -287,16 +287,24 @@ static void matrix_write_boot(void)
 #if MASHINA_MATRIX_PERSIST_PREVIEW
 /* Confirmed production SAVE ALL workflow: PANIC, pause, save, resume.
  * Cancellation never pauses playback. */
-static void mps_save_dialog(void)
+static void mps_save_dialog(unsigned remove)
 {
+    if(remove) {
+        const char *reason=mps_remove_block(remove-1u);
+        if(bootguard.failed || (fm1_boot.p3_rst&4u) || reason) {
+            ui_message(reason?reason:"STORAGE LOCKED");return;
+        }
+    }
     scr_wake_now();
     lcd_fill(0,0,240,240,T_BG);
-    draw_text_line(0,12,240,&AF_M,matrix_resident_loaded?"SAVE ALL":"INIT + SAVE ALL",T_THEME,T_BG,1);
-    draw_text_line(0,44,240,&AF_S,"OVERWRITES USER DATA",T_TEXT,T_BG,1);
-    draw_text_line(0,66,240,&AF_S,"BACK UP FIRST",T_TEXT,T_BG,1);
+    draw_text_line(0,12,240,&AF_M,remove?"REMOVE MATRIX BANK":matrix_resident_loaded?"SAVE ALL":"INIT + SAVE ALL",T_THEME,T_BG,1);
+    char dest[32]="REMOVES MATRIX SLOT ";
+    if(remove)fmt_int(dest+str_len(dest),remove);
+    draw_text_line(0,44,240,&AF_S,remove?dest:"OVERWRITES USER DATA",T_TEXT,T_BG,1);
+    draw_text_line(0,66,240,&AF_S,remove?"SAVES LIVE STATE TOO":"BACK UP FIRST",T_TEXT,T_BG,1);
     draw_text_line(0,92,240,&AF_S,"RELEASE ALL BUTTONS",T_TEXT,T_BG,1);
     draw_text_line(0,114,240,&AF_S,"HOLD PLAY 2 SEC",T_TEXT,T_BG,1);
-    draw_text_line(0,140,240,&AF_S,"PLAYBACK PAUSES FOR SAVE",T_TEXT,T_BG,1);
+    draw_text_line(0,140,240,&AF_S,remove?"BACK UP FIRST / PAUSES AUDIO":"PLAYBACK PAUSES FOR SAVE",T_TEXT,T_BG,1);
     draw_text_line(0,164,240,&AF_S,"OCT- CANCEL / 15 SEC",T_TEXT,T_BG,1);
     lcd_sync();
     uint32_t start=fm1_ticks(),play=1u<<panel.btn[B_PLAY];mxw_consent consent={0};
@@ -337,13 +345,13 @@ static void mps_save_dialog(void)
                 fm1_uart1_midi_stop();
 #endif
                 lcd_fill(0,0,240,240,T_BG);
-                draw_text_line(0,92,240,&AF_M,"SAVING MATRIX",T_THEME,T_BG,1);
+                draw_text_line(0,92,240,&AF_M,remove?"REMOVING MATRIX":"SAVING MATRIX",T_THEME,T_BG,1);
                 draw_text_line(0,124,240,&AF_S,"DO NOT POWER OFF",T_TEXT,T_BG,1);
                 lcd_sync();
                 felucca_dbg.stage=0xEBu;
                 matrix_probe_quiet();
                 felucca_dbg.stage=0xE6u;
-                result=mps_save_confirmed();
+                result=remove?mps_remove_confirmed(remove-1u):mps_save_confirmed();
 #if FELUCCA_UART
                 memset(&um,0,sizeof um);
                 uart_midi_init();
@@ -366,12 +374,12 @@ static void mps_save_dialog(void)
             lcd_fill(0,0,240,240,T_BG);
             ui.force=1;
             ui_message(!parked?"CORE PAUSE FAILED":!resumed?"CORE RESUME DELAY":
-                result==MX_STORE_OK?"SAVE ALL OK":"SAVE ALL FAILED");
+                result==MX_STORE_OK?(remove?"MATRIX REMOVED":"SAVE ALL OK"):(remove?"REMOVE FAILED":"SAVE ALL FAILED"));
             return;
         }
         fm1_delay_ms(2);
     }
-    lcd_fill(0,0,240,240,T_BG);ui.force=1;ui_message("SAVE CANCELLED");
+    lcd_fill(0,0,240,240,T_BG);ui.force=1;ui_message(remove?"REMOVE CANCELLED":"SAVE CANCELLED");
 }
 static int mps_save_poll(void)
 {
@@ -383,11 +391,15 @@ static int mps_save_poll(void)
         if(!fm1_in.buttons)release=0;
         return 1;
     }
+    if(matrix_remove_requested) {
+        unsigned remove=matrix_remove_requested;matrix_remove_requested=0;
+        holding=0;mps_save_dialog(remove);release=1;return 1;
+    }
     uint32_t chord=(1u<<panel.btn[B_HOME])|(1u<<panel.btn[B_SAVE]);
     if(bootguard.failed || (fm1_boot.p3_rst&4u) || !mps_read_proven() ||
        fm1_in.buttons!=chord || fm1_in.notes) {holding=0;return 0;}
     if(!holding) {holding=1;start=fm1_ticks();}
-    if((uint32_t)(fm1_ticks()-start)>=48000000u) {holding=0;mps_save_dialog();release=1;}
+    if((uint32_t)(fm1_ticks()-start)>=48000000u) {holding=0;mps_save_dialog(0);release=1;}
     return 1;
 }
 #endif

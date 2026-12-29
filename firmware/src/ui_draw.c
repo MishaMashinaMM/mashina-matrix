@@ -694,7 +694,7 @@ static int engine_edit_grid(void)
             PAGES[ui.page].fam == FAM_FX ||
             PAGES[ui.page].fam == FAM_SCL ||
             PAGES[ui.page].fam == FAM_ARP ||
-            PAGES[ui.page].graph == GR_MXB ||
+            PAGES[ui.page].graph == GR_MXB || PAGES[ui.page].graph == GR_MXSTORE ||
             glo_parameter_grid());
 }
 /* The large 2x2 EDIT grid used to blit all four 115x94 cells every
@@ -897,7 +897,7 @@ static void draw_column(uint32_t c, const char *label, const char *val, const ch
             draw_eq_vertical_cell(c,label,val,unit,vc,ratio,hot,named,0);
         else
 #endif
-            draw_engine_grid_cell(c,label,val,(!ui.home && PAGES[ui.page].graph==GR_MXB)?unit:"",vc,ratio,hot);
+            draw_engine_grid_cell(c,label,val,(!ui.home && (PAGES[ui.page].graph==GR_MXB || PAGES[ui.page].graph==GR_MXSTORE))?unit:"",vc,ratio,hot);
         return;
     }
     fmt_named = 0;                                      /* (params.c: a name, for this card only) */
@@ -2009,6 +2009,37 @@ static void draw_columns(void)
         return;
     }
 #if MASHINA_MATRIX_PERSIST_PREVIEW
+    if(cur_page()->graph==GR_MXSTORE) {
+        unsigned slot=matrix_remove_slot,refs=mps_bank_refs(slot);
+        uint32_t size=matrix_bank_sizes[slot],used=mxi_pool_used();
+        char detail[24]="";
+        fmt_int(val,slot+1);
+        if(size) {
+            fmt_int(detail,matrix_banks[slot].width);
+            str_cpy(detail+str_len(detail),"x",sizeof detail-str_len(detail));
+            fmt_int(detail+str_len(detail),matrix_banks[slot].height);
+            str_cpy(detail+str_len(detail)," / ",sizeof detail-str_len(detail));
+            fmt_int(detail+str_len(detail),mxn_round(size)/1024u);
+            str_cpy(detail+str_len(detail)," KB",sizeof detail-str_len(detail));
+        } else str_cpy(detail,"EMPTY",sizeof detail);
+        draw_column(0,"BANK SLOT",val,detail,T_VALUE,-1,ICON_NONE);
+        /* Show exactly which classes own the logical slot. */
+        detail[0]=0;
+        if(refs&1u)str_cpy(detail,"LIVE",sizeof detail);
+        if(refs&2u)str_cpy(detail+str_len(detail),detail[0]?" + SND":"SOUNDS",sizeof detail-str_len(detail));
+        if(refs&4u)str_cpy(detail+str_len(detail),detail[0]?" + PRJ":"PROJECTS",sizeof detail-str_len(detail));
+        draw_column(1,"REFERENCES",refs?"IN USE":"UNUSED",detail,T_VALUE,-1,ICON_NONE);
+        const char *reason=mps_remove_block(slot);
+        if(ui.act==3u)draw_column(2,"REMOVE","OCT+",reason?reason:"CONFIRM",reason?T_DIM:T_THEME,-1,ICON_NONE);
+        else draw_column(2,"REMOVE",reason?"LOCKED":"",reason?reason:"TURN K3 TO ARM",reason?T_DIM:T_THEME,-1,ICON_NONE);
+        fmt_int(val,used<=MXL_BANK_BYTES?(MXL_BANK_BYTES-used)/1024u:0);
+        str_cpy(val+str_len(val)," KB",sizeof val-str_len(val));
+        str_cpy(detail,"OF ",sizeof detail);
+        fmt_int(detail+3,MXL_BANK_BYTES/1024u);
+        str_cpy(detail+str_len(detail)," KB",sizeof detail-str_len(detail));
+        draw_column(3,"FREE SPACE",val,matrix_resident_loaded?detail:"AFTER SAVE ALL",T_VALUE,-1,ICON_NONE);
+        return;
+    }
     if(cur_page()->graph==GR_MXB) {
         static const char *const types[MXU_COUNT]={"BACKUP","SOUND","SET","PROJECT","MATRIX","MOTION"};
         static const char *const exts[MXU_COUNT]={".MXB",".MXS",".MXC",".MXP",".MXT",".MXM"};

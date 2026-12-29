@@ -1385,6 +1385,13 @@ static void edit_param(uint32_t slot, int32_t steps)
             slot = 1u;
     }
 #if MASHINA_MATRIX_PERSIST_PREVIEW
+    if(pg->graph==GR_MXSTORE && slot!=2u) {
+        if(slot==0u) {
+            uint8_t next=(uint8_t)clamp((int32_t)matrix_remove_slot+steps,0,MXA_MAX_BANKS-1);
+            if(next!=matrix_remove_slot){matrix_remove_slot=next;ui.act=0;}
+        }
+        return;
+    }
     if(pg->graph==GR_MXB && slot<2u) {
         if(mxu_ui_turn(&matrix_usb_ui,slot,steps,trk_live))ui.act=0;
         return;
@@ -1522,6 +1529,15 @@ static void act_do(void)
 
 #endif
 #if MASHINA_MATRIX_PERSIST_PREVIEW
+    if(cur_page()->graph==GR_MXSTORE) {
+        ui.act=0;
+        if(c==2u) {
+            const char *reason=mps_remove_block(matrix_remove_slot);
+            if(reason)ui_message(reason);
+            else matrix_remove_requested=matrix_remove_slot+1u;
+        }
+        return;
+    }
     if(cur_page()->graph==GR_MXB) {
         ui.act=0;
         if(c==2u || c==3u) {
@@ -3109,7 +3125,7 @@ static void ui_input_frame(void)
      * and the page under it (HOME's sound, motion recorded), PRESETS could load a sound. They stay for the next pass */
     kq |= lay;
     if (!lay && (s = panel_enc(EN_PRESET)) != 0) {
-        if (cur_page()->graph==GR_MXB) { /* backup page: no sound changes */ }
+        if (cur_page()->graph==GR_MXB || cur_page()->graph==GR_MXSTORE) { /* storage pages: no sound changes */ }
         else if (gen_on())
             gen_knob(0, s);                             /* (GEN: its GENRE, the generator's preset) */
         else if (!ui.home && !ui.menu && !dlg_on() && cur_page()->graph == GR_TRK &&
@@ -3120,10 +3136,10 @@ static void ui_input_frame(void)
     }
     if (!lay && (s = panel_enc(EN_ALGO)) != 0) { /* ALGORITHM: the selected track, on every page. (0.6.55) Only
                                                     * the tracks that play: TRACKS 4 stops at T4 (T5 / T6 asleep) */
-        if(cur_page()->graph!=GR_MXB)
+        if(cur_page()->graph!=GR_MXB && cur_page()->graph!=GR_MXSTORE)
             track_select((uint32_t)clamp((int32_t)song.sel + (s > 0 ? 1 : -1), 0, (int32_t)trk_live - 1));
 #if MASHINA_MATRIX_PERSIST_PREVIEW
-        else if(mxu_ui_turn(&matrix_usb_ui,2,s,trk_live))ui.act=0;
+        else if(cur_page()->graph==GR_MXB && mxu_ui_turn(&matrix_usb_ui,2,s,trk_live))ui.act=0;
 #endif
     }
     if (glo) {                                          /* GLO + SELECT: the tempo (0.6.67: the only way, with TAP) */
@@ -3175,7 +3191,7 @@ static void ui_input_frame(void)
         if (ui.home || pg->scope == SC_STEP || pg->scope == SC_TRK || page_desc(pg, k, &hv) ||
             ((pg->graph == GR_USER || pg->graph == GR_MOD || pg->graph == GR_MSEQ) &&
              k == 0u)
-            || pg->graph == GR_MXM || pg->graph == GR_MXB || pg->graph == GR_SONG || pg->graph == GR_DXSND || pg->graph == GR_FOCUS || pg->graph == GR_STAGE ||
+            || pg->graph == GR_MXM || pg->graph == GR_MXB || pg->graph == GR_MXSTORE || pg->graph == GR_SONG || pg->graph == GR_DXSND || pg->graph == GR_FOCUS || pg->graph == GR_STAGE ||
             pg->graph == GR_LIVE) {   /* (not an empty column) */
             ui.hot_col = (uint8_t)k;
             ui.hot_t = 40, ui.knob_ms = fm1_ms;

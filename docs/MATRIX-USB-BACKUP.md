@@ -1,6 +1,6 @@
-# MATRIX v0.7.2 USB save/load (old-chip private preview)
+# MATRIX v0.8 USB save/load (old-chip private preview)
 
-Install only the passing **MASHINA-MATRIX-v0.7.2-archives.fwsc** artifact using
+Install only the passing **MASHINA-MATRIX-v0.8-storage.fwsc** artifact using
 MASHINA LOADER's same-device backup, dry run and BACKUP MATCH checks.
 Keep an external backup and recovery firmware before installing. Restore
 replaces all user data. There is no reserve copy or rollback.
@@ -9,7 +9,7 @@ replaces all user data. There is no reserve copy or rollback.
 
 1. Use a powered USB OTG adapter and a FAT32 USB stick with a folder
    named `MATRIX` at its root.
-2. Press SAVE and turn SELECT to USB STORAGE (6/6). K1 selects BACKUP. Turn knob 3 to select
+2. Press SAVE and turn SELECT to USB STORAGE (6/7). K1 selects BACKUP. Turn knob 3 to select
    LOAD or knob 4 to select SAVE, then press OCT+. Disconnect an attached
    computer first. Connect the powered stick and confirm. Playback is paused
    throughout the backup operation.
@@ -59,7 +59,7 @@ flash-off; USB DMA buffers are in RAM. No OTA, normal release or new-chip hardwa
 
 ## Individual archives
 
-Use SAVE, SELECT to USB STORAGE (6/6). K1 selects the file type; K2
+Use SAVE, SELECT to USB STORAGE (6/7). K1 selects the file type; K2
 selects the relevant slot or oscillator/slot pair, and ALGORITHM chooses
 the track for SOUND and MOTION (the screen displays ALGORITHM: Tn).
 Then K3 LOAD or K4 SAVE and OCT+. The same MATRIX folder, naming popup, export verification,
@@ -78,7 +78,7 @@ MXS/MXC/MXP embed the required waveforms. Imports retain all resident banks,
 including unrelated ones; existing identical bytes are reused. New waveforms
 need free unreferenced slots and sufficient contiguous sector extents. If
 fragmentation or capacity prevents this, the operation refuses before erase.
-No bank replacement/deletion is provided by individual import. Full MXB
+Individual import never replaces or deletes existing banks. Use BANK STORAGE to remove unused banks. Full MXB
 restore can repack the pool from its independent complete source.
 
 All imports commit to internal storage with explicit confirmation, without
@@ -104,3 +104,32 @@ the working state is unchanged.
 7. Cancel an import at confirmation and attempt an invalid file. Verify
    no changes. Play immediately after every load and save; power cycle
    once at the end to verify the committed state.
+
+
+## Bank storage (SAVE page 7/7)
+
+No USB stick is required. Use internal SAVE ALL first if storage has not
+been initialized. K1 selects a bank slot; K2 displays whether live tracks,
+saved sounds or saved projects reference it. K4 shows the total free
+waveform pool capacity (not necessarily one contiguous extent).
+K3 arms REMOVE for an unused bank; OCT+ opens the confirmation screen.
+Back up to MXB first. Hold PLAY for two seconds to confirm or OCT- to
+cancel. The operation also persists current live edits and libraries.
+Playback resumes without reboot.
+
+Referenced banks and the last remaining bank cannot be removed. Identical
+banks may share storage; removing an alias releases its slot but not the
+shared waveform extent. Removing the final reference to an extent makes
+that space available to later imports. Waveforms are not erased immediately
+and retained banks never move. An interrupted metadata write may lose
+user data; there is no recovery copy. Export a complete MXB first.
+
+### Hardware verification
+
+- Verify K1 selection redraws only changed cards; attempt removal of a
+  referenced bank and verify refusal. Select an unused imported bank,
+  note free space, arm removal and cancel; nothing changes.
+- Confirm removal of an unused bank, compare free capacity, play immediately,
+  and import another valid MXT. Verify remaining sounds and saved projects.
+  Power cycle once at the end and confirm the removed slot stays empty
+  (unless reused) and retained banks play correctly.

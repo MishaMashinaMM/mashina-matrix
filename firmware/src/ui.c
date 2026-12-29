@@ -1595,6 +1595,9 @@ static uint8_t mxm_ui_lane, mxm_ui_slot;
 static uint8_t matrix_usb_requested, matrix_usb_kind, matrix_usb_track, matrix_usb_slot, matrix_usb_lane;
 #include "matrix/matrix_usb_selection.h"
 static mxu_ui_selection matrix_usb_ui;
+static uint8_t matrix_remove_slot,matrix_remove_requested; /* slot+1, main-loop consent */
+static unsigned mps_bank_refs(unsigned slot);
+static const char *mps_remove_block(unsigned slot);
 #endif
 static uint32_t act_cols(void)                   /* the columns that are actions, a bit each; 0 = not such a page */
 {
@@ -1607,6 +1610,7 @@ static uint32_t act_cols(void)                   /* the columns that are actions
     if (pg->graph == GR_TOOLS) return 15u;
     if (pg->graph == GR_SONG)
         return 1u;                               /* (0.8.5) ADD a row (PLAY: the song) */
+    if (pg->graph == GR_MXSTORE) return 4u; /* REMOVE */
     if (pg->graph == GR_MXM || pg->graph == GR_MXB) return 12u; /* LOAD / SAVE */
     if (pg->graph == GR_USER)
         return 14u;                              /* LOAD ERASE SAVE */
@@ -1647,6 +1651,7 @@ static const char *act_name(uint32_t c)          /* column c's action (the foote
     }
     if (cur_page()->graph == GR_SONG)                   /* (0.8.5) SAVE's lens: OCT+ adds a row (PLAY plays) */
         return "ADD";
+    if (cur_page()->graph == GR_MXSTORE) return "REMOVE";
     if (cur_page()->graph == GR_MXM || cur_page()->graph == GR_MXB) return c==2u?"LOAD":"SAVE";
     if (cur_page()->graph == GR_USER)
         return UP_GO[(c + 2u) % 3u];
@@ -1675,6 +1680,9 @@ static int act_ready(void)
     }
     if (cur_page()->graph == GR_SONG)
         return !chain_busy() && chain_config.count < CHAIN_ROWS;
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+    if (cur_page()->graph == GR_MXSTORE) return c==2u && !mps_remove_block(matrix_remove_slot);
+#endif
     if (cur_page()->graph == GR_MXB) return c==2u || c==3u;
     if (cur_page()->graph == GR_MXM)
         return c==3u || (c==2u && mxm_used(&matrix_motion_library,mxm_ui_slot));
