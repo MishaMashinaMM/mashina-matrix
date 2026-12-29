@@ -19,7 +19,7 @@ typedef struct {
     mxb_info info;
     uint32_t meta,physical[MXA_MAX_BANKS];
 } mxn_reader;
-enum { MXN_RESTORE_CONFIRMED=1, MXN_SAVE_METADATA=2 };
+enum { MXN_RESTORE_CONFIRMED=1, MXN_SAVE_METADATA=2, MXN_IMPORT=3, MXN_IMPORT_INIT=4 };
 _Static_assert(MXN_META_AT+MXB_HEADER+MXP_BYTES*(1+MXP_SLOTS)+MXS_BYTES*MXS_SLOTS+
                MXM_BYTES*MXM_SLOTS+MXD_BYTES<=MXN_META_BYTES,"metadata partition");
 static int mxn_geometry(const mxn_storage *s)
@@ -179,6 +179,10 @@ static mx_status mxn_plan(const mx_source *src,const mxn_reader *current,
         for(unsigned i=0;i<MXA_MAX_BANKS;++i)
             if(a->sizes[i]!=current->info.sizes[i] || a->crcs[i]!=current->info.crcs[i])return MX_STORE_INVALID;
     }
+    if(mode==MXN_IMPORT && current)for(unsigned i=0;i<MXA_MAX_BANKS;++i)
+        if(current->info.sizes[i] &&
+           (a->sizes[i]!=current->info.sizes[i] || a->crcs[i]!=current->info.crcs[i]))
+            return MX_STORE_INVALID;
     if(current)for(unsigned i=0;i<MXA_MAX_BANKS;++i)if(a->sizes[i] && mxn_duplicate(a,i)<0) {
         for(unsigned j=0;j<MXA_MAX_BANKS;++j)if(a->sizes[i]==current->info.sizes[j] &&
             a->crcs[i]==current->info.crcs[j]) {
@@ -188,7 +192,8 @@ static mx_status mxn_plan(const mx_source *src,const mxn_reader *current,
             next->physical[i]=current->physical[j];mxn_mark(used,next->physical[i],a->sizes[i]);
             *keep|=1u<<i;break;
         }
-        if(mode==MXN_SAVE_METADATA && !(*keep&(1u<<i)))return MX_STORE_INVALID;
+        if((mode==MXN_SAVE_METADATA ||
+            (mode==MXN_IMPORT && current->info.sizes[i])) && !(*keep&(1u<<i)))return MX_STORE_INVALID;
     }
     for(unsigned i=0;i<MXA_MAX_BANKS;++i)if(a->sizes[i] && mxn_duplicate(a,i)<0 && !next->physical[i]) {
         next->physical[i]=mxn_alloc(used,sectors,a->sizes[i]);
@@ -229,7 +234,7 @@ static int mxn_copy(const mxn_storage *s,const mx_source *src,uint32_t at,uint32
 static mx_status mxn_replace_checked(const mxn_storage *s,const mx_source *src,unsigned mode,mxn_reader *out,const mxb_info *confirmed)
 {
     if(!out || !mxn_geometry(s) || !s->erase || !s->program ||
-       (mode!=MXN_RESTORE_CONFIRMED && mode!=MXN_SAVE_METADATA))return MX_STORE_INVALID;
+       (mode!=MXN_RESTORE_CONFIRMED && mode!=MXN_SAVE_METADATA && mode!=MXN_IMPORT && mode!=MXN_IMPORT_INIT))return MX_STORE_INVALID;
     memset(out,0,sizeof *out);
     mxn_reader next={.s=s},current;
     int rc=mxb_open(src,&next.info,0);
@@ -238,6 +243,11 @@ static mx_status mxn_replace_checked(const mxn_storage *s,const mx_source *src,u
     next.meta=mxb_metadata_bytes(next.info.projects,next.info.sounds,next.info.motions);
     mx_status st=mxn_mount(s,&current,0);
     if(st==MX_STORE_IO || st==MX_STORE_INVALID)return st;
+    /* A mixed-source import must never fall back to allocating over a
+     * previously mapped but now invalid resident store. Factory-only
+     * initial import has a separate mode and cannot replace a valid store. */
+    if(mode==MXN_IMPORT && st!=MX_STORE_OK)return MX_STORE_INVALID;
+    if(mode==MXN_IMPORT_INIT && st==MX_STORE_OK)return MX_STORE_INVALID;
     unsigned keep;
     st=mxn_plan(src,st==MX_STORE_OK?&current:0,&next,mode,&keep);
     if(st!=MX_STORE_OK)return st;

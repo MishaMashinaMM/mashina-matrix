@@ -157,14 +157,33 @@ static void mps_restore_fallback(void)
 }
 /* Only a locally confirmed, independent USB source reaches this gate.
  * Fresh hardware proof and the acknowledged RAM park are mandatory. */
-static mx_status mps_restore_confirmed(const mx_source *src,const mxb_info *confirmed)
+static mx_status mps_restore_mode(const mx_source *src,const mxb_info *confirmed,unsigned mode)
 {
     mx_restore_workspace *w=&matrix_restore_workspace;
     mps_mode=MFG_CLOSED;mps_restore_dirty=0;
     if(!src || !confirmed || !mps_quiet_ready() || !mps_read_proven())return MX_STORE_INVALID;
     mxn_reader out;
+    if(mode==MXN_IMPORT) {
+        mx_status mounted=mxn_mount(&mps_store,&out,0);
+        if(matrix_resident_loaded ? mounted!=MX_STORE_OK :
+           (mounted!=MX_STORE_EMPTY && mounted!=MX_STORE_CORRUPT))return MX_STORE_INVALID;
+        if(matrix_resident_loaded) {
+            for(unsigned i=0;i<MXA_MAX_BANKS;++i) {
+                if(out.info.sizes[i]!=matrix_bank_sizes[i] || out.info.crcs[i]!=matrix_bank_crcs[i] ||
+                   (out.info.sizes[i] && mxa_resident(i)!=mps_map(0,out.physical[i],out.info.sizes[i])))
+                    return MX_STORE_INVALID;
+            }
+        } else {
+            for(unsigned i=0;i<MXA_MAX_BANKS;++i)if(mxa_resident(i)) {
+                const uint8_t *p=mxa_resident(i);
+                if(p!=matrix_factory_additive && p!=matrix_factory_fm && p!=matrix_factory_formant)
+                    return MX_STORE_INVALID;
+            }
+            mode=MXN_IMPORT_INIT;
+        }
+    }
     mps_mode=MFG_RESTORE;
-    mx_status st=mxn_replace_checked(&mps_store,src,MXN_RESTORE_CONFIRMED,&out,confirmed);
+    mx_status st=mxn_replace_checked(&mps_store,src,mode,&out,confirmed);
     mps_mode=MFG_CLOSED;
     if(st==MX_STORE_OK) {
         if(mxn_stage(&mps_store,&w->info,&w->state,w->banks)==MXA_OK &&
@@ -180,4 +199,9 @@ static mx_status mps_restore_confirmed(const mx_source *src,const mxb_info *conf
         matrix_probe_result.store=MX_STORE_CORRUPT;
     }
     return st;
+}
+
+static mx_status mps_restore_confirmed(const mx_source *src,const mxb_info *confirmed)
+{
+    return mps_restore_mode(src,confirmed,MXN_RESTORE_CONFIRMED);
 }

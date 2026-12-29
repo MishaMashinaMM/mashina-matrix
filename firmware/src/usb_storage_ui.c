@@ -44,7 +44,7 @@ static void usb_ui_files(const sqfat_named_t *named,uint32_t count,uint32_t old,
         usb_ui_card(39+25*(sel-first),named[sel].name,1);
         return;
     }
-    if(old==~0u)usb_ui_select_header("LOAD BACKUP");
+    if(old==~0u)usb_ui_select_header("LOAD FILE");
     for(uint32_t i=0;i<7u;i++){
         if(first+i<count)usb_ui_card(39+25*i,named[first+i].name,first+i==sel);
         else if(old!=~0u)lcd_fill(4,39+25*i,232,24,T_BG);

@@ -21,8 +21,8 @@ import matrix_layout
 
 LOADER_REF = "a62e64c89900ccaf4d232723caae16bb0857c374"
 PRODUCT = "FM-1_950"
-VERSION = "v0.6.1-usb"
-FILENAME = "MASHINA-MATRIX-v0.6.1-usb.fwsc"
+VERSION = "v0.7-archives"
+FILENAME = "MASHINA-MATRIX-v0.7-archives.fwsc"
 APP_FIRST, APP_END, CAPACITY = 0x4000, 0x93000, 0x100000
 
 def audit_install(loader, package, flash_image, work):
@@ -124,7 +124,7 @@ def main():
     shutil.copy(build.OUT/"matrix-link-report.txt",dest/"TARGET-LINK.txt")
     shutil.copy(build.OUT/"matrix-layout-report.txt",dest/"CANDIDATE-LAYOUT.txt")
     (dest/"READ-ME-FIRST.txt").write_text(
-        "Experimental MASHINA MATRIX USB backup preview for ONE FM1.\n"
+        "Experimental MASHINA MATRIX complete USB archive preview for ONE FM1.\n"
         "Use the latest MASHINA LOADER on previously tested old-chip FM1 hardware.\n"
         "Do not use the usual M-UPGRADE or web installer for this preview.\n"
         "Export your existing performance data, ensure a recovery firmware is available,\n"
@@ -135,7 +135,8 @@ def main():
         "INIT + SAVE ALL is destructive to prior user data; subsequent SAVE ALL replaces metadata only. Back up existing performance data externally before testing.\n"
         "After SAVE ALL OK, play immediately and save again without restarting. Do not disconnect power during saving. Stop testing on SAVE ALL FAILED.\n"
         "After repeated in-session saves, power cycle once to verify persistence. In ABOUT verify RESIDENT DATA LOADED and the latest edits. USB MXB backup: SAVE > BACKUPS (SELECT); K3 LOAD, K4 SAVE, OCT+ confirm; regular musical-key NAME popup; powered OTG, FAT32, MATRIX folder.\n"
-        "Local SAVE ALL and USB MXB export/restore passed on old-chip hardware. Retest the revised BACKUPS UI.\n")
+        "USB SOUND MXS, USB SET MXC, USB PROJECT MXP, USB MATRIX MTX, USB MOTION MXM: K3 LOAD / K4 SAVE, OCT+; individual imports retain unrelated banks and commit without reboot. Back up first.\n"
+        "Local SAVE ALL and USB MXB export/restore passed on old-chip hardware. Test all SAVE > USB archive pages using docs/MATRIX-USB-BACKUP.md.\n")
     shutil.copytree(build.SRC/"LICENSES",dest/"LICENSES")
     for n in ("LICENSE","LICENSING.md"):
         shutil.copy(build.SRC/n,dest/n)

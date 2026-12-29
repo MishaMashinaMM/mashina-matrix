@@ -335,7 +335,7 @@ static uint32_t name_leds(void)
 #define NM_CX(i) (12 + 18 * (int32_t)(i))              /* cell i: 18 x 22 at y 18 of the card */
 static void nm_title(char *b)
 {
-    if(nm.kind==NK_USB_SAVE){str_cpy(b,"SAVE BACKUP",24);return;}
+    if(nm.kind==NK_USB_SAVE){str_cpy(b,"SAVE FILE",24);return;}
     str_cpy(b, nm_is_save() ? "SAVE " : "NAME ", 8);
     if (nm.kind <= NK_USER_RENAME)
         up_slot_label(b + 5, nm.slot);

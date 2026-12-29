@@ -70,16 +70,17 @@ static uint32_t mxb_metadata_bytes(unsigned projects,uint32_t sounds,unsigned mo
  * Do not copy/move the plan: spans point into its own header/trailer. */
 enum { MXB_SPANS=4+MXP_SLOTS+MXS_SLOTS+MXM_SLOTS+MXA_MAX_BANKS };
 typedef struct {
-    const uint8_t *p;uint32_t size;
+    const uint8_t *p;uint32_t size,at;
 } mxb_span;
 typedef struct {
     uint8_t hdr[MXB_HEADER],tail[4];
     mxb_span span[MXB_SPANS];
     uint32_t size,crc;unsigned count;
+    const mx_source *external;
 } mxb_stream;
 static void mxb_add(mxb_stream *s,const uint8_t *p,uint32_t n)
 {
-    s->span[s->count++]=(mxb_span){p,n};
+    s->span[s->count++]=(mxb_span){p,n,0};
     s->size+=n;s->crc=mx_crc_update(s->crc,p,n);
 }
 static int mxb_stream_read(void *ctx,uint32_t off,uint8_t *dst,uint32_t n)
@@ -90,7 +91,9 @@ static int mxb_stream_read(void *ctx,uint32_t off,uint8_t *dst,uint32_t n)
         const mxb_span *a=&s->span[i];
         if(off>=a->size) {off-=a->size;continue;}
         uint32_t k=a->size-off;if(k>n)k=n;
-        memcpy(dst,a->p+off,k);dst+=k;n-=k;off=0;
+        if(a->p)memcpy(dst,a->p+off,k);
+        else if(!s->external || mxa_read(s->external,a->at+off,dst,k)!=MXA_OK)return -1;
+        dst+=k;n-=k;off=0;
     }
     return n?-1:0;
 }
@@ -98,38 +101,56 @@ static mx_source mxb_stream_source(mxb_stream *s)
 {
     return (mx_source){mxb_stream_read,s,s->size};
 }
-static int mxb_prepare(const mx_performance *live,const mxp_slots *projects,
+/* Incoming banks are referenced by offsets in a single independent file.
+ * Resident banks stay in place; a partial import must never repack them. */
+static int mxb_add_external(mxb_stream *s,uint32_t at,uint32_t n,uint32_t expected)
+{
+    uint8_t b[256];uint32_t crc=UINT32_MAX;
+    for(uint32_t off=0;off<n;) {
+        uint32_t k=n-off;if(k>sizeof b)k=sizeof b;
+        if(mxa_read(s->external,at+off,b,k)!=MXA_OK)return MXA_IO;
+        crc=mx_crc_update(crc,b,k);s->crc=mx_crc_update(s->crc,b,k);off+=k;
+    }
+    if(~crc!=expected)return MXA_BAD;
+    s->span[s->count++]=(mxb_span){0,n,at};s->size+=n;
+    return MXA_OK;
+}
+static int mxb_prepare_with(const mx_performance *live,const mxp_slots *projects,
                       const mxs_directory *sounds,const mxm_directory *motions,
-                      const mx_device *device,mxb_stream *stream)
+                      const mx_device *device,mxb_stream *stream,
+                      const uint32_t *sizes,const uint32_t *crcs,
+                      const mx_source *external,const uint32_t *incoming)
 {
     if(!stream)return MXA_BAD;
-    memset(stream,0,sizeof *stream);
+    memset(stream,0,sizeof *stream);stream->external=external;
     if(!live || !projects || !sounds || !motions || !device ||
        !matrix_banks_bound || (projects->used&~((1u<<MXP_SLOTS)-1u)) ||
-       mxp_validate(live->b,MXP_BYTES)!=MXP_OK || !mxd_validate(device)) return MXA_BAD;
+       mxp_validate_with(live->b,MXP_BYTES,sizes,crcs)!=MXP_OK || !mxd_validate(device)) return MXA_BAD;
     unsigned mm=0;
     for(unsigned i=0;i<MXP_SLOTS;++i) if(mxps_used(projects,i) &&
-        mxp_validate(projects->record[i].b,MXP_BYTES)!=MXP_OK) return MXA_BAD;
+        mxp_validate_with(projects->record[i].b,MXP_BYTES,sizes,crcs)!=MXP_OK) return MXA_BAD;
     for(unsigned i=0;i<MXS_SLOTS;++i) if(mxs_used(sounds,i) &&
-        mxs_validate(sounds->record[i].b,MXS_BYTES)!=MXP_OK) return MXA_BAD;
+        mxs_validate_with(sounds->record[i].b,MXS_BYTES,sizes,crcs)!=MXP_OK) return MXA_BAD;
     for(unsigned i=0;i<MXM_SLOTS;++i) {
         if(mxm_used(motions,i)) mm|=1u<<i;
         else if(!mxb_zero(motions->record[i].b,MXM_BYTES)) return MXA_BAD;
     }
     uint8_t *hdr=stream->hdr;uint32_t off=mxb_metadata_bytes(projects->used,sounds->used,mm);
     unsigned unique=0;
-    for(unsigned i=0;i<MXA_MAX_BANKS;++i) if(matrix_bank_sizes[i]) {
-        if(!mxa_resident(i)) return MXA_BAD;
+    for(unsigned i=0;i<MXA_MAX_BANKS;++i) if(sizes[i]) {
+        int ext=incoming && incoming[i]!=UINT32_MAX;
+        if(ext ? !external : (!mxa_resident(i) || sizes[i]!=matrix_bank_sizes[i] || crcs[i]!=matrix_bank_crcs[i]))return MXA_BAD;
         uint8_t *r=hdr+MXB_BANKS+i*MXB_ROW;
         unsigned j;
-        for(j=0;j<i;++j) if(matrix_bank_sizes[i]==matrix_bank_sizes[j] &&
-            matrix_bank_crcs[i]==matrix_bank_crcs[j]) {
-            if(!mxa_same_resident(i,j)) return MXA_BAD;
+        for(j=0;j<i;++j) if(sizes[i]==sizes[j] && crcs[i]==crcs[j]) {
+            /* Planner deduplicates incoming banks against resident bytes.
+             * Any remaining incoming duplicate is ambiguous and rejected. */
+            if(ext || (incoming && incoming[j]!=UINT32_MAX) || !mxa_same_resident(i,j))return MXA_BAD;
             break;
         }
-        mxp_put32(r,matrix_bank_sizes[i]);mxp_put32(r+4,matrix_bank_crcs[i]);
+        mxp_put32(r,sizes[i]);mxp_put32(r+4,crcs[i]);
         mxp_put32(r+8,j<i?mx_read32(hdr+MXB_BANKS+j*MXB_ROW+8):off);
-        if(j==i) {unique|=1u<<i;off+=matrix_bank_sizes[i];}
+        if(j==i) {unique|=1u<<i;off+=sizes[i];}
     }
     memcpy(hdr,"MXB1",4);mxp_put32(hdr+4,off+4);
     hdr[8]=projects->used;hdr[9]=(uint8_t)mm;mxp_put32(hdr+12,sounds->used);
@@ -142,11 +163,22 @@ static int mxb_prepare(const mx_performance *live,const mxp_slots *projects,
         mxb_add(stream,sounds->record[i].b,MXS_BYTES);
     for(unsigned i=0;i<MXM_SLOTS;++i)if(mm&(1u<<i))
         mxb_add(stream,motions->record[i].b,MXM_BYTES);
-    for(unsigned i=0;i<MXA_MAX_BANKS;++i)if(unique&(1u<<i))
-        mxb_add(stream,mxa_resident(i),matrix_bank_sizes[i]);
+    for(unsigned i=0;i<MXA_MAX_BANKS;++i)if(unique&(1u<<i)) {
+        if(incoming && incoming[i]!=UINT32_MAX) {
+            int rc=mxb_add_external(stream,incoming[i],sizes[i],crcs[i]);
+            if(rc!=MXA_OK)return rc;
+        } else mxb_add(stream,mxa_resident(i),sizes[i]);
+    }
     mxp_put32(stream->tail,~stream->crc);
     mxb_add(stream,stream->tail,4);
     return stream->size==total?MXA_OK:MXA_BAD;
+}
+static int mxb_prepare(const mx_performance *live,const mxp_slots *projects,
+                      const mxs_directory *sounds,const mxm_directory *motions,
+                      const mx_device *device,mxb_stream *stream)
+{
+    return mxb_prepare_with(live,projects,sounds,motions,device,stream,
+                            matrix_bank_sizes,matrix_bank_crcs,0,0);
 }
 /* USB export and internal save share exactly one stream representation. */
 static int mxb_export(const mx_performance *live,const mxp_slots *projects,

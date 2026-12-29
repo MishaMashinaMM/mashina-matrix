@@ -2007,13 +2007,33 @@ static void draw_columns(void)
         draw_act_column(3, "SAVE", T_THEME, ICON_AUTO);
         return;
     }
+#if MASHINA_MATRIX_PERSIST_PREVIEW
     if(cur_page()->graph==GR_MXB) {
-        draw_column(0,"BACKUP","FULL MXB","",T_VALUE,-1,ICON_NONE);
-        draw_column(1,"STORAGE","USB","",T_VALUE,-1,ICON_NONE);
+        unsigned kind=matrix_usb_page_kind();
+        if(kind==MXU_SOUND) {
+            fmt_int(val,clamp(matrix_usb_track,0,(int32_t)trk_live-1)+1);draw_column(0,"TRACK",val,"LIVE SOUND",T_VALUE,-1,ICON_NONE);
+            fmt_int(val,matrix_usb_sound_slot+1);draw_column(1,"LOAD SLOT",val,
+                up_used(matrix_usb_sound_slot)?"USED":"EMPTY",T_VALUE,-1,ICON_NONE);
+        } else if(kind==MXU_MOTION) {
+            fmt_int(val,clamp(matrix_usb_track,0,(int32_t)trk_live-1)+1);
+            char tlabel[16]="TRACK ";str_cpy(tlabel+6,val,sizeof tlabel-6);
+            draw_column(0,tlabel,matrix_usb_motion_lane?"B":"A","OSC / ALGO TRK",T_VALUE,-1,ICON_NONE);
+            fmt_int(val,matrix_usb_motion_slot+1);draw_column(1,"LOAD SLOT",val,
+                mxm_used(&matrix_motion_library,matrix_usb_motion_slot)?"USED":"EMPTY",T_VALUE,-1,ICON_NONE);
+        } else if(kind==MXU_BANK) {
+            fmt_int(val,matrix_usb_bank_slot+1);draw_column(0,"SAVE BANK",val,
+                matrix_bank_sizes[matrix_usb_bank_slot]?"USED":"EMPTY",T_VALUE,-1,ICON_NONE);
+            draw_column(1,"LOAD","AUTO SLOT","FREE / MATCH",T_VALUE,-1,ICON_NONE);
+        } else {
+            const char *type=kind==MXU_BACKUP?"FULL MXB":kind==MXU_COLLECTION?"SOUNDS MXC":"LIVE MXP";
+            draw_column(0,"ARCHIVE",type,"",T_VALUE,-1,ICON_NONE);
+            draw_column(1,"STORAGE","USB","",T_VALUE,-1,ICON_NONE);
+        }
         draw_act_column(2,"LOAD",T_THEME,ICON_AUTO);
         draw_act_column(3,"SAVE",T_THEME,ICON_AUTO);
         return;
     }
+#endif
     if(cur_page()->graph==GR_MXM) {
         draw_column(0,"OSC",mxm_ui_lane?"B":"A","",VAL(0u),-1,ICON_NONE);
         fmt_int(val,mxm_ui_slot+1);

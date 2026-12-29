@@ -2,7 +2,7 @@
 
 Stage 4C3 defines and tests the streamed MXA1 container for portable
 individual sounds (.MXS), sound collections (.MXC), and six-track
-performances (.MXP). It is **not yet a USB feature on the FM1**.
+performances (.MXP). Stage 4D3 integrates these formats into the private USB archive preview.
 The RAM record formats remain MXS2, MXP2 and MXM1. Matrix bank files
 remain MTR1 (.MTX); standalone motion records are MXM1 (.MXM).
 A complete .MXB device backup is the separate [MXB1 container](MATRIX-BACKUP.md), including
@@ -52,15 +52,14 @@ payload, regardless of their independent motion and shaping settings.
 3. Remap records into staging buffers, reseal checksums and validate against
    planned identities. Build replayable checked bank slices; each sequential
    validation/programming pass must match the expected full-file identity.
-4. Future physical adapter: quiesce both cores/audio and discard playback
-   views, construct retained bank sources from the checked storage snapshot,
-   use the existing A/B NOR transaction, mount/read back, rebind immutable
-   banks, then publish staged records only after resident validation.
-   Handle source errors, power interruption and stale plans without replacing
-   unrelated banks. Publish export files only after complete write and verify.
+4. Stage a prospective MXB from remapped records, retained mapped banks and
+   incoming independent USB slices. Use single-copy MXN1 IMPORT mode,
+   preserve existing extents, refuse repacking, verify source and sector
+   capacity before erase, commit last, mount/read back and rebind before
+   publishing records. First import from immutable factory banks uses a
+   separate initialization mode. Export verifies before FAT publication.
 
 Stages 1–3 and simulated NOR replacement are tested natively, including
 destination slot reordering, shared banks, intentional silence, capacity
 failure, source corruption and substitution of a different valid bank.
-Neither actual FAT file creation nor physical storage partition/binding
-is enabled. No flash addresses or new write permissions are introduced.
+Stage 4D3 native tests cover the mixed-source MXN1 transaction for every partial archive, retained extents, source substitution and extension-aware FAT export. Hardware validation of individual operations remains pending. The existing old-chip physical region and safety gates are unchanged.

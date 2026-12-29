@@ -114,5 +114,18 @@ int main(void){
     assert(sf_save_begin(&v,&f,3,sizeof src,"BAD/NAME")&&!writes);
     assert(!sf_save_begin(&v,&f,3,sizeof src,"A_12-Z"));
     puts("PASS: fragmented old chain, long-name alias preservation, collision protection and valid 8.3 names");
+    format();f=mount();
+    const char *exts[]={"MXS","MXC","MXP","MTX","MXM"};
+    for(unsigned i=0;i<5;++i) {
+        assert(!sf_save_begin_ext(&v,&f,3,sizeof src,"BACK",exts[i])&&!v.replace);
+        stream(&v);assert(!sf_save_publish(&v));
+        assert(!memcmp(clu(3)+32*(i+1),"BACK    ",8) &&
+               !memcmp(clu(3)+32*(i+1)+8,exts[i],3));
+        char ext[5]=".";memcpy(ext+1,exts[i],3);uint32_t count;
+        sqfat_named_t named[2];assert(!sf_scan_query(&f,3,named,2,&count,0,"MATRIX",6,"MATRIX     ",ext)&&count==1);
+        assert(!strcmp(named[0].name,"BACK"));
+    }
+    assert(!memcmp(clu(4),"old",3));
+    puts("PASS: six archive extensions share names without overwriting each other");
     free(disk);
 }

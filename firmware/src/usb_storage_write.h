@@ -15,11 +15,11 @@ static int sf_wr(sqfat_t *f,uint32_t lba){
 }
 static int sf_sync(sqfat_t *f){return !f->flush||f->flush(f->ctx);}
 /* Restrict names to portable 8.3 uppercase ASCII. */
-static int sf_short_name(const char *s,uint8_t *out){
+static int sf_short_name(const char *s,uint8_t *out,const char *ext){
     #ifndef SF_SAVE_EXTENSION
 #define SF_SAVE_EXTENSION "MFB"
 #endif
-    memset(out,' ',8);memcpy(out+8,SF_SAVE_EXTENSION,3);
+    memset(out,' ',8);memcpy(out+8,ext,3);
     if(!s[0])return -1;
     for(uint32_t i=0;s[i];i++){
         unsigned c=(uint8_t)s[i];
@@ -125,9 +125,9 @@ static int sf_save_fat(sf_save_t *v,int allocate){
         }
     }return 0;
 }
-static int sf_save_begin(sf_save_t *v,sqfat_t *f,uint32_t folder,uint32_t size,const char *name){
+static int sf_save_begin_ext(sf_save_t *v,sqfat_t *f,uint32_t folder,uint32_t size,const char *name,const char *ext){
     memset(v,0,sizeof *v);v->f=f;v->size=size;v->folder=folder;
-    if(!size||!f->write||sf_short_name(name,v->name)||sf_sync(f)||sf_save_dir(v,folder)||sf_save_old(v,0))return -1;
+    if(!size||!f->write||sf_short_name(name,v->name,ext)||sf_sync(f)||sf_save_dir(v,folder)||sf_save_old(v,0))return -1;
     v->count=(size-1)/(512u*f->spc)+1;
     uint32_t run=0;
     for(uint32_t c=2;c<=f->max;c++){
@@ -136,6 +136,9 @@ static int sf_save_begin(sf_save_t *v,sqfat_t *f,uint32_t folder,uint32_t size,c
         else if(++run==v->count){v->first=c+1-run;return sf_save_fat(v,0);}
     }
     return -1;
+}
+static int sf_save_begin(sf_save_t *v,sqfat_t *f,uint32_t folder,uint32_t size,const char *name){
+    return sf_save_begin_ext(v,f,folder,size,name,SF_SAVE_EXTENSION);
 }
 static int sf_save_stream(void *ctx,const uint8_t *p,uint32_t n){
     sf_save_t *v=ctx;sqfat_t *f=v->f;

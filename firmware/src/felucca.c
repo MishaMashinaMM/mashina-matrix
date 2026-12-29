@@ -204,6 +204,7 @@
 #include "matrix/matrix_archive.c"
 #include "matrix/matrix_backup.c"
 #include "matrix/matrix_persist.c"
+#include "matrix/matrix_import.c"
 #include "matrix/matrix_layout_runtime.c"
 #if MASHINA_MATRIX_READ_PROBE
 #include "matrix/matrix_probe_runtime.c"
