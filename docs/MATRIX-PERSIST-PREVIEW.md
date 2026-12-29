@@ -1,4 +1,4 @@
-# MATRIX v0.5 persistent preview (old-chip FM1 only)
+# MATRIX v0.5.1 persistent preview (old-chip FM1 only)
 
 The v0.4 single-sector write test passed on the user's old-chip FM1. This
 private follow-up tests the complete MXN1 commit and boot restore, not USB
@@ -8,7 +8,7 @@ archive I/O or public release functionality.
 
 1. Export your existing device data using its existing firmware/library
    where possible. Keep a known recovery firmware and install
-   `MASHINA-MATRIX-v0.5-persist.fwsc` only from passing target CI, using
+   `MASHINA-MATRIX-v0.5.1-persist.fwsc` only from passing target CI, using
    MASHINA LOADER's same-device backup, dry run and BACKUP MATCH checks.
 2. Normal power-up: ABOUT should show RAW / XIP MATCH, old-chip JEDEC
    00856014 and FACTORY DATA ACTIVE (or RESIDENT DATA LOADED if a valid
@@ -25,6 +25,16 @@ archive I/O or public release functionality.
    SAVE FAILED (including STORE/HAL detail), reset or unexpected boot.
    Do not repeatedly retry after failure.
 
+## v0.5 hardware evidence and follow-up
+
+On the old-chip test unit the first confirmed save crashed during shutdown,
+before storage mutation. Subsequent saves and power-cycle loads worked.
+The v0.5.1 coordinator replaces the abrupt second-core stop with an explicit
+RAM-only park acknowledgement and records additional shutdown stages. The
+exact bus-fault cause remains unconfirmed. No storage format change; app-only
+installation preserves the candidate bytes. Test with both cores enabled,
+and report any **new** crash result. The existing crash record may persist.
+
 ## Safety and scope
 
 The private preview accepts only old-chip ID plus complete descriptor,
@@ -35,8 +45,7 @@ before audio/core1/USB. Invalid data falls back to factory banks; no
 automatic initialization or destructive recovery.
 
 SAVE ALL is explicit and blocking. The dialog leaves normal playback
-until confirmed. Then IRQs, audio DMA, core1, USB controller and UART
-RX DMA stop, LCD DMA completes, and a fresh hardware probe runs.
+until confirmed. Then IRQs, audio DMA, USB controller and UART RX DMA stop, LCD DMA completes, and core 1 acknowledges an irreversible RAM-only terminal park (or is verified held if inactive). A fresh hardware probe runs without resetting the parked core. If park is not acknowledged, no writes are allowed.
 Source/capacity validation precedes the first erase. First save permits
 only immutable in-app factory data as bank source and uses the existing
 MXN1 confirmed replace; later saves require a valid mounted resident store

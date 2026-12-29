@@ -63,12 +63,10 @@ static int matrix_probe_store_read(void *ctx,uint32_t off,uint8_t *dst,uint32_t 
     uint32_t p;
     return mxl_translate(MXL_READ,off,n,&p)?matrix_probe_map(ctx,p,dst,n):-1;
 }
-static void matrix_probe_boot(void)
+/* Caller has disabled IRQs and proven core 1 is held (boot) or
+ * terminally parked in RAM (runtime). Do not reset a live parked core. */
+static void matrix_probe_quiet(void)
 {
-    /* cstart already holds core 1 and disables normal interrupt sources.
-     * Also explicitly hold/disable here; main starts audio/USB/IRQ later. */
-    fm1_irq_off();
-    fm1_core1_stop();
     const mxq_io io={0,matrix_probe_id,matrix_probe_raw,matrix_probe_map,matrix_probe_plain};
     uint8_t descriptor[MXQ_DESCRIPTOR_BYTES];
     memcpy(descriptor,fm1_xip_ptr(0x4000u),sizeof descriptor);
@@ -79,6 +77,12 @@ static void matrix_probe_boot(void)
         matrix_probe_result.store=(int8_t)mxn_mount(&store,&reader,0);
     }
     fm1_wdt_feed();
+}
+static void matrix_probe_boot(void)
+{
+    fm1_irq_off();
+    fm1_core1_stop();
+    matrix_probe_quiet();
 }
 static const char *matrix_probe_status(void)
 {

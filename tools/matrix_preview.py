@@ -21,8 +21,8 @@ import matrix_layout
 
 LOADER_REF = "a62e64c89900ccaf4d232723caae16bb0857c374"
 PRODUCT = "FM-1_950"
-VERSION = "v0.5-persist"
-FILENAME = "MASHINA-MATRIX-v0.5-persist.fwsc"
+VERSION = "v0.5.1-persist"
+FILENAME = "MASHINA-MATRIX-v0.5.1-persist.fwsc"
 APP_FIRST, APP_END, CAPACITY = 0x4000, 0x93000, 0x100000
 
 def audit_install(loader, package, flash_image, work):

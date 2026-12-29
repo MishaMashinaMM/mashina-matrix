@@ -306,13 +306,19 @@ static void mps_save_dialog(void)
         if(mxw_confirm(&consent,fm1_in.buttons,fm1_in.notes,play,fm1_ticks())) {
             /* No mutable bank view may be used by another execution context
              * during flash-off. Shut down all streaming sources first. */
+            bootguard.pending=1;
+            felucca_dbg.stage=0xE7u; /* shutdown: IRQ/audio */
             fm1_irq_off();fm1_audio_stop();
+            lcd_sync();
+            felucca_dbg.stage=0xE8u; /* cooperative core 1 park */
 #if FELUCCA_DUAL_CORE
-            fm1_mc_park();fm1_mc_hold();
+            int parked=fm1_mc_terminal_park();
 #else
-            fm1_core1_stop();
+            int parked=1; /* core 1 was held by cstart, never started */
 #endif
+            felucca_dbg.stage=0xE9u; /* USB controller */
             usb_detach();
+            felucca_dbg.stage=0xEAu; /* UART RX DMA */
 #if FELUCCA_UART
             fm1_uart1_midi_stop();
 #endif
@@ -320,10 +326,13 @@ static void mps_save_dialog(void)
             draw_text_line(0,92,240,&AF_M,"SAVING MATRIX",T_THEME,T_BG,1);
             draw_text_line(0,124,240,&AF_S,"DO NOT POWER OFF",T_TEXT,T_BG,1);
             lcd_sync();
-            felucca_dbg.stage=0xE6u;
-            bootguard.pending=1; /* watchdog fail-stop must be a recovery boot */
-            matrix_probe_boot(); /* fresh descriptor/chip/read proof */
-            mx_status result=mps_save_confirmed();
+            mx_status result=MX_STORE_INVALID;
+            if(parked) {
+                felucca_dbg.stage=0xEBu; /* fresh descriptor/chip/read proof */
+                matrix_probe_quiet();
+                felucca_dbg.stage=0xE6u; /* storage mutation */
+                result=mps_save_confirmed();
+            }
             felucca_dbg.stage=0;
             bootguard.pending=0; /* completed terminal operation; power cycle expected */
             lcd_fill(0,0,240,240,T_BG);
@@ -335,7 +344,7 @@ static void mps_save_dialog(void)
                 str_cpy(msg+str_len(msg)," HAL ",6);
                 fmt_int(num,(int32_t)matrix_probe_diag.reason);
                 str_cpy(msg+str_len(msg),num,12);
-                draw_text_line(0,100,240,&AF_S,msg,T_TEXT,T_BG,1);
+                draw_text_line(0,100,240,&AF_S,parked?msg:"CORE PARK FAILED",T_TEXT,T_BG,1);
             }
             draw_text_line(0,136,240,&AF_S,"POWER CYCLE FM1",T_TEXT,T_BG,1);
             lcd_sync();

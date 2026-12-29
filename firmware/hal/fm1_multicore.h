@@ -41,11 +41,25 @@ typedef struct {
     volatile uint32_t job, arg;                 /* core 0's: job + 1 hands fn(arg) over */
     void (*volatile fn)(uint32_t);
     volatile uint32_t check;
-    uint32_t pad0[12];                          /* (each core's words on cache lines of their own) */
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+    volatile uint32_t terminal_request;
+    uint32_t pad0[11];
+#else
+    uint32_t pad0[12];
+#endif                          /* (each core's words on cache lines of their own) */
     volatile uint32_t alive, done, bad;         /* core 1's: started; the last job finished; jobs refused */
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+    volatile uint32_t terminal_ack;
+    uint32_t pad1[12];
+#else
     uint32_t pad1[13];
+#endif
 } fm1_mc_box_t;
 static fm1_mc_box_t fm1_mc_box __attribute__((aligned(64)));
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+#define FM1_MC_TERMINAL_TOKEN 0x4D585041u
+static uint8_t fm1_mc_terminal_sealed;
+#endif
 static inline uint32_t fm1_mc_ticks(void) { return FM1_C1_T4(); }   /* (0.6.73) TIMER4 from either core: fx.c times the parts */
 static uint8_t fm1_mc_on;                       /* answering: core 0 may hand it work */
 static uint8_t fm1_mc_lost;                     /* why it stopped: 1 a wrong job, 2 a job not back, 3 a fault */
@@ -79,8 +93,19 @@ void __attribute__((section(".c1_text"), noinline, noreturn, used)) fm1_c1_main(
     for (;;) {
         uint32_t j = fm1_mc_box.job;
         FM1_C1_SYNC();
-        if (j == done)
+        if (j == done) {
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+            /* Once acknowledged, no mailbox traffic, jobs, flash fetches
+             * or calls until the whole device is power-cycled. */
+            if (fm1_mc_box.terminal_request == FM1_MC_TERMINAL_TOKEN) {
+                __asm__ volatile("cli" ::: "memory");
+                fm1_mc_box.terminal_ack = FM1_MC_TERMINAL_TOKEN;
+                FM1_C1_SYNC();
+                for (;;) __asm__ volatile("nop" ::: "memory");
+            }
+#endif
             continue;
+        }
         if (j == done + 1u) {
             void (*fn)(uint32_t) = fm1_mc_box.fn;
             uint32_t arg = fm1_mc_box.arg;
@@ -110,6 +135,10 @@ static int fm1_mc_start(void)
 {
     uint32_t saved, t0, i;
     fm1_mc_hold();
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+    fm1_mc_box.terminal_request=fm1_mc_box.terminal_ack=0;
+    fm1_mc_terminal_sealed=0;
+#endif
     fm1_mc_box.alive = fm1_mc_box.bad = 0;
     fm1_mc_box.done = fm1_mc_box.job;
     fm1_mc_box.fn = 0;
@@ -153,9 +182,53 @@ static __attribute__((noinline)) void fm1_mc_park(void)
     }
 }
 
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+/* Terminal storage boundary: core 0 already disabled IRQs and audio.
+ * Do not reset/clock-gate a live core during a bus transaction. Fail
+ * closed if the acknowledgement never arrives. Already-held core is
+ * accepted only after the hardware stop bits are verified. */
+static int fm1_mc_terminal_park(void)
+{
+    fm1_mc_terminal_sealed=0;
+    if(!fm1_mc_on) {
+        uint32_t c=FM1_C1_CON;
+        return (fm1_mc_terminal_sealed=(c&2u) && !(c&8u));
+    }
+    if(fm1_mc_box.bad || fm1_core1_fault.count || fm1_mc_box.terminal_ack)return 0;
+    fm1_mc_box.terminal_request=FM1_MC_TERMINAL_TOKEN;
+    FM1_C1_SYNC();
+    uint32_t start=FM1_C1_T4();
+    for(unsigned i=0;i<1000000u && (uint32_t)(FM1_C1_T4()-start)<480000u;++i) {
+        FM1_C1_SYNC();
+        if(fm1_mc_box.bad || fm1_core1_fault.count)return 0;
+        if(fm1_mc_box.terminal_ack==FM1_MC_TERMINAL_TOKEN &&
+           fm1_mc_box.done==fm1_mc_box.job) {
+            FM1_C1_SYNC();fm1_mc_terminal_sealed=1;return 1;
+        }
+    }
+    return 0;
+}
+static int fm1_mc_terminal_ready(void)
+{
+    if(!fm1_mc_terminal_sealed)return 0;
+    FM1_C1_SYNC();
+    if(!fm1_mc_on) {
+        uint32_t c=FM1_C1_CON;
+        return (c&2u) && !(c&8u);
+    }
+    return !fm1_core1_fault.count && !fm1_mc_box.bad &&
+           fm1_mc_box.terminal_request==FM1_MC_TERMINAL_TOKEN &&
+           fm1_mc_box.terminal_ack==FM1_MC_TERMINAL_TOKEN &&
+           fm1_mc_box.done==fm1_mc_box.job;
+}
+#endif
+
 static inline int fm1_mc_run(void (*fn)(uint32_t), uint32_t arg)
 {
     uint32_t job;
+#if MASHINA_MATRIX_PERSIST_PREVIEW
+    if(fm1_mc_box.terminal_request)return 0;
+#endif
     if (!fm1_mc_on)
         return 0;
     if (fm1_core1_fault.count) {                /* (faulted between blocks) */

@@ -24,10 +24,18 @@ static int mps_compare(uint32_t off,uint32_t n,const uint8_t *data)
     }
     return 0;
 }
+static int mps_quiet_ready(void)
+{
+#if FELUCCA_DUAL_CORE
+    return fm1_mc_terminal_ready();
+#else
+    return 1; /* no core 1 dispatch in this build */
+#endif
+}
 static int mps_erase(void *ctx,uint32_t off)
 {
     (void)ctx;fm1_wdt_feed();
-    if(!mfg_range(mps_mode,MXL_ERASE,off,MXL_SECTOR) ||
+    if(!mps_quiet_ready() || !mfg_range(mps_mode,MXL_ERASE,off,MXL_SECTOR) ||
        mps_mutate(MXL_ERASE,off,MXL_SECTOR,&matrix_probe_diag) ||
        mps_compare(off,MXL_SECTOR,0)) {mps_mode=MFG_CLOSED;return -1;}
     return 0;
@@ -35,7 +43,7 @@ static int mps_erase(void *ctx,uint32_t off)
 static int mps_program(void *ctx,uint32_t off,const uint8_t *src,uint32_t n)
 {
     (void)ctx;fm1_wdt_feed();
-    if(!src || !mfg_range(mps_mode,MXL_PROGRAM,off,n)) {mps_mode=MFG_CLOSED;return -1;}
+    if(!mps_quiet_ready() || !src || !mfg_range(mps_mode,MXL_PROGRAM,off,n)) {mps_mode=MFG_CLOSED;return -1;}
     memcpy(mps_page,src,n);
     if(mps_mutate(MXL_PROGRAM,off,n,&matrix_probe_diag) ||
        mps_compare(off,n,mps_page)) {mps_mode=MFG_CLOSED;return -1;}
@@ -73,7 +81,7 @@ static mx_status mps_save_confirmed(void)
 {
     mx_restore_workspace *w=&matrix_restore_workspace;
     mps_mode=MFG_CLOSED;
-    if(!mps_read_proven())return MX_STORE_INVALID;
+    if(!mps_quiet_ready() || !mps_read_proven())return MX_STORE_INVALID;
     unsigned mode=matrix_resident_loaded?MFG_METADATA:MFG_INIT;
     if(mode==MFG_METADATA && matrix_probe_result.store!=MX_STORE_OK)return MX_STORE_INVALID;
     if(mode==MFG_INIT && matrix_probe_result.store!=MX_STORE_EMPTY &&
