@@ -8,6 +8,10 @@ on:
       - 'tests/matrix/run_studio.sh'
       - 'firmware/src/matrix/matrix.c'
       - 'firmware/src/matrix/matrix.h'
+      - 'firmware/src/matrix/matrix_motion*.c'
+      - 'firmware/src/matrix/matrix_performance.c'
+      - 'firmware/src/params.c'
+      - 'tools/gen_tables.py'
       - 'tools/matrix_generate.py'
       - '.github/workflows/matrix-studio.yml'
   pull_request:
@@ -17,6 +21,10 @@ on:
       - 'tests/matrix/run_studio.sh'
       - 'firmware/src/matrix/matrix.c'
       - 'firmware/src/matrix/matrix.h'
+      - 'firmware/src/matrix/matrix_motion*.c'
+      - 'firmware/src/matrix/matrix_performance.c'
+      - 'firmware/src/params.c'
+      - 'tools/gen_tables.py'
       - 'tools/matrix_generate.py'
       - '.github/workflows/matrix-studio.yml'
   workflow_dispatch:
@@ -33,7 +41,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: MXT codec, native decoder and spectral tests
+      - name: MXT/MXM codec, native decoder, spectral and motion tests
         run: bash tests/matrix/run_studio.sh
       - name: Install browser smoke-test dependencies
         run: |

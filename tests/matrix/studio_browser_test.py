@@ -48,8 +48,39 @@ with tempfile.TemporaryDirectory() as tmp:
         page.locator("#height").select_option("8")
         page.locator("#resize").click()
         assert page.locator(".cell").count() == 64
+        page.locator("#motionPath").select_option("6")
+        page.locator("#motionSeed").fill("42")
+        page.locator("#motionTiming").select_option("sync")
+        page.locator("#motionDivision").select_option("-5")
+        page.locator("#motionMode").select_option("1")
+        page.locator("#motionCenter").click()
+        base = page.locator("#x").input_value(), page.locator("#y").input_value()
+        page.locator("#motionRun").click()
+        page.wait_for_function('document.querySelector("#motionRun").textContent==="Stop motion"')
+        page.locator("#play").click()
+        page.wait_for_function('document.querySelector("#play").textContent==="Stop"')
+        page.locator("#motionReset").click()
+        assert (page.locator("#x").input_value(), page.locator("#y").input_value()) == base
+        page.locator("#play").click()
+        page.locator("#motionRun").click()
+        with page.expect_download() as download:
+            page.locator("#motionExport").click()
+        motion = Path(tmp) / "A.MXM"
+        download.value.save_as(motion)
+        assert len(motion.read_bytes()) == 32
+        page.locator("#motionPath").select_option("1")
+        page.locator("#motionOpen").set_input_files(str(motion))
+        page.wait_for_function('document.querySelector("#status").textContent.includes("MXM motion loaded")')
+        assert page.locator("#motionPath").input_value() == "6"
+        assert page.locator("#motionSeed").input_value() == "42"
+        assert page.locator("#motionDivision").input_value() == "-5"
+        with page.expect_download() as download:
+            page.locator("#motionExport").click()
+        motion2 = Path(tmp) / "B.MXM"
+        download.value.save_as(motion2)
+        assert motion.read_bytes() == motion2.read_bytes()
         page.set_viewport_size({"width": 390, "height": 844})
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         assert not errors, errors
         browser.close()
-print("Studio browser smoke PASS: sample extraction, audition, XY, MXT round trip, resize and mobile viewport")
+print("Studio browser smoke PASS: sample extraction, audition, XY, MXT/MXM round trip, motion loop, resize and mobile viewport")

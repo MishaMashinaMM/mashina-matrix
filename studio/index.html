@@ -4,10 +4,10 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>MASHINA MATRIX Studio</title>
 <link rel="stylesheet" href="studio.css">
-<script defer src="core.js"></script><script defer src="studio.js"></script>
+<script defer src="core.js"></script><script defer src="motion.js"></script><script defer src="studio.js"></script>
 </head>
 <body>
-<header><div><h1>MASHINA <span>MATRIX</span></h1><p>Studio / Matrix banks</p></div><div class="actions"><label class="file">Open MXT<input id="open" type="file" accept=".mxt,.MXT"></label><button id="export" class="primary">Export MXT</button></div></header>
+<header><div><h1>MASHINA <span>MATRIX</span></h1><p>Studio / Matrix banks &amp; motion</p></div><div class="actions"><label class="file">Open MXT<input id="open" type="file" accept=".mxt,.MXT"></label><button id="export" class="primary">Export MXT</button></div></header>
 <main>
 <section class="workspace">
   <div class="panel bank">
@@ -24,8 +24,17 @@
     <div class="sliders"><label>X <input id="x" type="range" min="0" max="1000" value="0"><output id="xo">0%</output></label><label>Y <input id="y" type="range" min="0" max="1000" value="0"><output id="yo">0%</output></label></div>
     <canvas id="mixed" width="480" height="110" aria-label="Morphed waveform"></canvas>
     <div class="toolbar"><label>Note <select id="note"></select></label><label>Level <input id="volume" type="range" min="0" max="100" value="20"></label><button id="play" class="primary" aria-pressed="false">Play</button></div>
-    <p class="hint">Browser oscillator preview, not the full FM1 voice engine. Drag the pad while playing.</p>
+    <p class="hint">Browser oscillator preview. Drag the pad to move the base XY position; the motion designer animates around it.</p>
   </div>
+</section>
+<section class="panel motion">
+  <div class="title"><h2>XY motion designer</h2><div class="actions"><label class="file">Open MXM<input id="motionOpen" type="file" accept=".mxm,.MXM"></label><button class="primary" id="motionExport">Export MXM</button></div></div>
+  <div class="motion-grid">
+    <div><label>Preset name <input id="motionName" maxlength="12" value="ORBIT"></label><label>Path <select id="motionPath"></select></label><label>Trigger <select id="motionMode"><option value="0">Free running</option><option value="1">Retrigger on note</option></select></label><label>Seed <input id="motionSeed" type="number" min="0" max="127" value="0"></label></div>
+    <div><label>X depth <input id="motionDx" type="range" min="0" max="127" value="100"><output id="motionDxVal"></output></label><label>Y depth <input id="motionDy" type="range" min="0" max="127" value="100"><output id="motionDyVal"></output></label><label>Start phase <input id="motionPhase" type="range" min="0" max="127" value="0"><output id="motionPhaseVal"></output></label><label>Rotation <input id="motionRotation" type="range" min="0" max="127" value="0"><output id="motionRotationVal"></output></label></div>
+    <div><label>Timing <select id="motionTiming"><option value="free">Free rate</option><option value="sync">Tempo division</option></select></label><label id="motionRateRow">Rate <input id="motionRate" type="range" min="0" max="127" value="40"><output id="motionRateVal"></output></label><label id="motionDivRow" hidden>Division <select id="motionDivision"></select></label><label id="motionBpmRow" hidden>Preview BPM <input id="motionBpm" type="number" min="20" max="300" value="120"></label><div class="actions"><button id="motionCenter">Center XY</button><button id="motionRun" class="primary" aria-pressed="false">Preview motion</button><button id="motionReset">Restart loop</button></div></div>
+  </div>
+  <canvas id="motionPlot" width="700" height="220" aria-label="Motion loop and animated XY position"></canvas><p class="hint">The path and moving position also appear in the XY audition pad above. MXM stores motion settings only; bank, base XY, note, tempo and playback phase are independent. Presets use the current FM1 algorithms.</p>
 </section>
 <section class="panel editor">
   <div class="title"><h2>Waveform editor</h2><span class="metric" id="cellLabel"></span></div>

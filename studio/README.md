@@ -40,3 +40,27 @@ there is no recovery store. Files remain local until you copy them.
 
 See [architecture](../docs/MATRIX-ARCHITECTURE.md) for MTR1 format and
 [USB backup](../docs/MATRIX-USB-BACKUP.md) for device import instructions.
+
+## Design a motion preset
+
+Choose an existing path: OFF, ORBIT, FIG 8, SPIRAL, TRIANGLE, ZIGZAG or
+WANDER. Set X/Y depth, start phase, rotation, and (for WANDER) seed.
+Set a free rate or tempo division, and FREE or NOTE trigger behavior.
+Preview BPM is browser-only; on FM1 a synchronized motion follows the
+device tempo (including external clock). Move the audition pad's base XY
+or press Center XY; start Preview motion and optionally Play a note.
+NOTE restarts the preview on Play. The path trace and position show
+motion alone, without the FM1 envelope/LFO/SHAPE modulation. Browser
+audio updating is approximate, but path offsets use the firmware's
+fixed-point algorithm.
+
+Export MXM and copy it to the USB MATRIX folder. On FM1 v0.8, SAVE >
+USB STORAGE (6/7), K1 MOTION, ALGORITHM track, K2 oscillator/slot, K3
+LOAD then OCT+ and confirm. Set the desired base XY on the oscillator.
+An MXM is a 32-byte portable preset: it contains the eight motion
+parameters and name, not the waveform, oscillator assignment, base XY,
+tempo or live playhead. It can be applied to any bank/oscillator.
+Opening and re-exporting an unchanged MXM preserves the bytes.
+Arbitrary drawn waypoint paths are not part of MXM1 and require a future
+firmware/format extension; this editor exports only paths supported by
+the tested v0.8 firmware.
