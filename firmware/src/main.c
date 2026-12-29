@@ -285,8 +285,8 @@ static void matrix_write_boot(void)
 #endif
 
 #if MASHINA_MATRIX_PERSIST_PREVIEW
-/* Cancellation leaves normal operation intact. After confirmation the
- * session is terminal: no audio, MIDI or USB restarts with old bank views. */
+/* Confirmed production SAVE ALL workflow: PANIC, pause, save, resume.
+ * Cancellation never pauses playback. */
 static void mps_save_dialog(void)
 {
     scr_wake_now();
@@ -296,7 +296,7 @@ static void mps_save_dialog(void)
     draw_text_line(0,66,240,&AF_S,"BACK UP FIRST",T_TEXT,T_BG,1);
     draw_text_line(0,92,240,&AF_S,"RELEASE ALL BUTTONS",T_TEXT,T_BG,1);
     draw_text_line(0,114,240,&AF_S,"HOLD PLAY 2 SEC",T_TEXT,T_BG,1);
-    draw_text_line(0,140,240,&AF_S,"POWER CYCLE AFTER SAVE",T_TEXT,T_BG,1);
+    draw_text_line(0,140,240,&AF_S,"PLAYBACK PAUSES FOR SAVE",T_TEXT,T_BG,1);
     draw_text_line(0,164,240,&AF_S,"OCT- CANCEL / 15 SEC",T_TEXT,T_BG,1);
     lcd_sync();
     uint32_t start=fm1_ticks(),play=1u<<panel.btn[B_PLAY];mxw_consent consent={0};
@@ -304,52 +304,70 @@ static void mps_save_dialog(void)
         fm1_wdt_feed();
         if(fm1_in.buttons&(1u<<panel.btn[B_OCTDN]))break;
         if(mxw_confirm(&consent,fm1_in.buttons,fm1_in.notes,play,fm1_ticks())) {
-            /* No mutable bank view may be used by another execution context
-             * during flash-off. Shut down all streaming sources first. */
             bootguard.pending=1;
-            felucca_dbg.stage=0xE7u; /* shutdown: IRQ/audio */
-            fm1_irq_off();fm1_audio_stop();
+            felucca_dbg.stage=0xE7u;
+            uint32_t irq=motion_guard();
+            fm1_audio_stop();
             lcd_sync();
-            felucca_dbg.stage=0xE8u; /* cooperative core 1 park */
+            felucca_dbg.stage=0xE8u;
 #if FELUCCA_DUAL_CORE
-            int parked=fm1_mc_terminal_park();
+            int parked=fm1_mc_storage_park();
 #else
-            int parked=1; /* core 1 was held by cstart, never started */
+            int parked=1;
 #endif
-            felucca_dbg.stage=0xE9u; /* USB controller */
-            usb_detach();
-            felucca_dbg.stage=0xEAu; /* UART RX DMA */
-#if FELUCCA_UART
-            fm1_uart1_midi_stop();
-#endif
-            lcd_fill(0,0,240,240,T_BG);
-            draw_text_line(0,92,240,&AF_M,"SAVING MATRIX",T_THEME,T_BG,1);
-            draw_text_line(0,124,240,&AF_S,"DO NOT POWER OFF",T_TEXT,T_BG,1);
-            lcd_sync();
             mx_status result=MX_STORE_INVALID;
             if(parked) {
-                felucca_dbg.stage=0xEBu; /* fresh descriptor/chip/read proof */
+                seq_stop(); transport_req=0;
+                panic_all_now();
+                for(unsigned k=0;k<NTRK;++k) {
+                    memset(trk[k].v,0,sizeof trk[k].v);
+                    trk[k].xf_on=0;
+                }
+                mi_r=mi_w; midi_in_overflow=0;
+                kb_prev=fm1_in.notes;
+                memset(kb_note,KB_SILENT,sizeof kb_note);
+                memset(kb_on,0,sizeof kb_on);
+                memset(kb_sn,0,sizeof kb_sn);
+                /* Existing normal USB re-enumeration path, never terminal detach.
+                 * USB audio/MIDI may briefly disconnect during flash writes. */
+                felucca_dbg.stage=0xE9u;
+                usb_replug();
+                felucca_dbg.stage=0xEAu;
+#if FELUCCA_UART
+                fm1_uart1_midi_stop();
+#endif
+                lcd_fill(0,0,240,240,T_BG);
+                draw_text_line(0,92,240,&AF_M,"SAVING MATRIX",T_THEME,T_BG,1);
+                draw_text_line(0,124,240,&AF_S,"DO NOT POWER OFF",T_TEXT,T_BG,1);
+                lcd_sync();
+                felucca_dbg.stage=0xEBu;
                 matrix_probe_quiet();
-                felucca_dbg.stage=0xE6u; /* storage mutation */
+                felucca_dbg.stage=0xE6u;
                 result=mps_save_confirmed();
+#if FELUCCA_UART
+                memset(&um,0,sizeof um);
+                uart_midi_init();
+#endif
             }
+            felucca_dbg.stage=0xECu; /* restore streaming only after flash verification */
+#if FELUCCA_DUAL_CORE
+            int resumed=fm1_mc_storage_resume();
+#else
+            int resumed=1;
+#endif
+            /* No codec power cycle; discard stale DMA samples and pending half. */
+            memset(abuf,0,sizeof abuf);
+            fm1_audio_ack_aux(fm1_audio_pending());
+            fm1_audio_ack_half();
+            fm1_audio_resume();
+            motion_unguard(irq);
             felucca_dbg.stage=0;
-            bootguard.pending=0; /* completed terminal operation; power cycle expected */
+            bootguard.pending=0;
             lcd_fill(0,0,240,240,T_BG);
-            draw_text_line(0,72,240,&AF_M,result==MX_STORE_OK?"SAVE PASS":"SAVE FAILED",T_THEME,T_BG,1);
-            if(result!=MX_STORE_OK) {
-                char msg[32],num[12];
-                str_cpy(msg,"STORE ",sizeof msg);fmt_int(num,(int32_t)result);
-                str_cpy(msg+str_len(msg),num,12);
-                str_cpy(msg+str_len(msg)," HAL ",6);
-                fmt_int(num,(int32_t)matrix_probe_diag.reason);
-                str_cpy(msg+str_len(msg),num,12);
-                draw_text_line(0,100,240,&AF_S,parked?msg:"CORE PARK FAILED",T_TEXT,T_BG,1);
-            }
-            draw_text_line(0,136,240,&AF_S,"POWER CYCLE FM1",T_TEXT,T_BG,1);
-            lcd_sync();
-            /* Explicitly require power cycle; no stale mapped views used. */
-            for(;;)fm1_wdt_feed();
+            ui.force=1;
+            ui_message(!parked?"CORE PAUSE FAILED":!resumed?"CORE RESUME DELAY":
+                result==MX_STORE_OK?"SAVE ALL OK":"SAVE ALL FAILED");
+            return;
         }
         fm1_delay_ms(2);
     }
@@ -357,13 +375,19 @@ static void mps_save_dialog(void)
 }
 static int mps_save_poll(void)
 {
-    static uint8_t holding;
+    static uint8_t holding, release;
     static uint32_t start;
+    if(release) {
+        (void)fm1_input_edges(0);
+        (void)fm1_input_note_edges();
+        if(!fm1_in.buttons)release=0;
+        return 1;
+    }
     uint32_t chord=(1u<<panel.btn[B_HOME])|(1u<<panel.btn[B_SAVE]);
     if(bootguard.failed || (fm1_boot.p3_rst&4u) || !mps_read_proven() ||
        fm1_in.buttons!=chord || fm1_in.notes) {holding=0;return 0;}
     if(!holding) {holding=1;start=fm1_ticks();}
-    if((uint32_t)(fm1_ticks()-start)>=48000000u) {holding=0;mps_save_dialog();}
+    if((uint32_t)(fm1_ticks()-start)>=48000000u) {holding=0;mps_save_dialog();release=1;}
     return 1;
 }
 #endif

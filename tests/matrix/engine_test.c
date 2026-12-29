@@ -989,6 +989,26 @@ int main(int argc,char **argv)
     unsigned storage_reads=resident.reads;
     assert(!matrix_bind_resident(&store));
     assert(!matrix_bind_banks(files,3)); /* cannot replace under sounding voices */
+    /* Quiesced identical-content rebind (only production save coordinator
+     * may call it online): reject invalid or missing banks atomically. */
+    matrix_blob same[MATRIX_BANK_SLOTS]={{0}};
+    uint8_t *copy=malloc(matrix_bank_sizes[0]);
+    assert(copy);
+    memcpy(copy,mxa_resident(0),matrix_bank_sizes[0]);
+    for(unsigned i=0;i<MATRIX_BANK_SLOTS;++i)
+        same[i]=(matrix_blob){mxa_resident(i),matrix_bank_sizes[i]};
+    const uint8_t *old=mxa_resident(0);
+    same[0].bytes=copy;
+    copy[20]^=1;
+    assert(!matrix_rebind_same(same,MATRIX_BANK_SLOTS) && mxa_resident(0)==old);
+    copy[20]^=1;
+    same[1]=(matrix_blob){0};
+    assert(!matrix_rebind_same(same,MATRIX_BANK_SLOTS) && mxa_resident(0)==old);
+    same[1]=(matrix_blob){mxa_resident(1),matrix_bank_sizes[1]};
+    assert(matrix_rebind_same(same,MATRIX_BANK_SLOTS) && mxa_resident(0)==copy);
+    same[0].bytes=old;
+    assert(matrix_rebind_same(same,MATRIX_BANK_SLOTS) && mxa_resident(0)==old);
+    free(copy);
     assert(matrix_get_bank(7)->payload==0);
     assert(NENG_SHOWN==1 && GP[G_ENGSEL].def==ENGI_MATRIX);
     for(unsigned i=0;i<NENGINES;++i) {

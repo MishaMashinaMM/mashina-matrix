@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Private old-chip persistence coordinator. Boot-only binding, terminal
- * confirmed saves (no audio/core/USB restart or stale mapped views).
+ * Private old-chip persistence coordinator. Boot binding and resumable
+ * confirmed saves with quiesced, validated identical-bank rebinding.
  */
 #include "fm1_matrix_persist.h"
 static unsigned matrix_resident_staged;
@@ -27,7 +27,7 @@ static int mps_compare(uint32_t off,uint32_t n,const uint8_t *data)
 static int mps_quiet_ready(void)
 {
 #if FELUCCA_DUAL_CORE
-    return fm1_mc_terminal_ready();
+    return fm1_mc_storage_ready();
 #else
     return 1; /* no core 1 dispatch in this build */
 #endif
@@ -74,7 +74,7 @@ static int mps_publish_boot(void)
     matrix_resident_loaded=1;return 1;
 }
 /* Explicit local confirmation, audio/USB/IRQ/core shutdown and fresh
- * physical probe are performed by the main-loop terminal save coordinator.
+ * physical probe are performed by the main-loop storage-pause coordinator.
  * Initial save has only factory sources; subsequent saves preserve all
  * resident bank extents and may mutate metadata only. */
 static mx_status mps_save_confirmed(void)
@@ -97,5 +97,31 @@ static mx_status mps_save_confirmed(void)
     mx_status st=mxn_replace(&mps_store,&src,
         mode==MFG_METADATA?MXN_SAVE_METADATA:MXN_RESTORE_CONFIRMED,&out);
     mps_mode=MFG_CLOSED;
+    /* mxn_replace has remounted and verified the full committed archive.
+     * Publish only identical bank contents: no project/voice state reload. */
+    if(st==MX_STORE_OK) {
+        memset(w->banks,0,sizeof w->banks);
+        for(unsigned i=0;i<MXA_MAX_BANKS;++i)if(out.info.sizes[i])
+            w->banks[i]=(matrix_blob){mps_map(0,out.physical[i],out.info.sizes[i]),out.info.sizes[i]};
+        if(matrix_rebind_same(w->banks,MXA_MAX_BANKS)) {
+            matrix_resident_loaded=1;
+            matrix_probe_result.store=MX_STORE_OK;
+            return MX_STORE_OK;
+        }
+        st=MX_STORE_CORRUPT;
+    }
+    /* A failed initial save cannot modify factory bytes; metadata mode
+     * cannot modify bank extents. Revalidate every old view before resume.
+     * If even those bytes fail integrity, mute banks and refuse further saves. */
+    for(unsigned i=0;i<MXA_MAX_BANKS;++i)
+        w->banks[i]=(matrix_blob){mxa_resident(i),matrix_bank_sizes[i]};
+    if(!matrix_rebind_same(w->banks,MXA_MAX_BANKS)) {
+        memset(matrix_banks,0,sizeof matrix_banks);
+        memset(matrix_bank_sizes,0,sizeof matrix_bank_sizes);
+        memset(matrix_bank_crcs,0,sizeof matrix_bank_crcs);
+        matrix_probe_result.status=MXQ_MISMATCH;
+    }
+    mxn_reader mounted;
+    matrix_probe_result.store=(int8_t)mxn_mount(&mps_store,&mounted,0);
     return st;
 }

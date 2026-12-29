@@ -15,14 +15,12 @@ static uint8_t matrix_banks_bound;
 /* Content identity cached only at the quiesced bind boundary. */
 static uint32_t matrix_bank_sizes[MATRIX_BANK_SLOTS], matrix_bank_crcs[MATRIX_BANK_SLOTS];
 
-/* Startup only, before audio starts. Validate the complete set, then publish
- * it once. Caller owns immutable backing bytes for the whole audio session.
- * A future hardware storage adapter must quiesce both cores and rebind only
- * at an explicitly safe lifetime boundary. Empty slots deliberately mute. */
-static int matrix_bind_banks(const matrix_blob *blobs, unsigned count)
+/* Validate the entire set before publication. A runtime identical-content
+ * rebind is permitted only at the acknowledged storage-pause boundary. */
+static int matrix_publish_banks(const matrix_blob *blobs, unsigned count, int same)
 {
     mx_bank checked[MATRIX_BANK_SLOTS] = {{0}};
-    if (matrix_banks_bound || !blobs || !count || count > MATRIX_BANK_SLOTS)
+    if (matrix_banks_bound != !!same || !blobs || !count || count > MATRIX_BANK_SLOTS)
         return 0;
     for (unsigned i = 0; i < count; ++i) {
         if (!blobs[i].bytes && !blobs[i].length) continue;
@@ -31,6 +29,12 @@ static int matrix_bind_banks(const matrix_blob *blobs, unsigned count)
     unsigned active = 0;
     for (unsigned i = 0; i < count; ++i) active += checked[i].payload != 0;
     if (!active) return 0;
+    if (same) for (unsigned i=0;i<MATRIX_BANK_SLOTS;++i) {
+        uint32_t n=checked[i].payload?(uint32_t)blobs[i].length:0;
+        if(n!=matrix_bank_sizes[i])return 0;
+        if(n && (~mx_crc_update(UINT32_MAX,blobs[i].bytes,n)!=matrix_bank_crcs[i] ||
+                 memcmp(blobs[i].bytes,matrix_banks[i].payload-MX_HEADER_BYTES,n)))return 0;
+    }
     for (unsigned i = 0; i < MATRIX_BANK_SLOTS; ++i) {
         matrix_banks[i] = checked[i];
         matrix_bank_sizes[i] = checked[i].payload ? (uint32_t)blobs[i].length : 0;
@@ -39,6 +43,15 @@ static int matrix_bind_banks(const matrix_blob *blobs, unsigned count)
     }
     matrix_banks_bound = 1;
     return 1;
+}
+
+static int matrix_bind_banks(const matrix_blob *blobs, unsigned count)
+{
+    return matrix_publish_banks(blobs,count,0);
+}
+static int matrix_rebind_same(const matrix_blob *blobs, unsigned count)
+{
+    return matrix_publish_banks(blobs,count,1);
 }
 
 /* First target preview: resident banks live in the ordinary application

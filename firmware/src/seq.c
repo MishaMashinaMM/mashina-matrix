@@ -2338,6 +2338,19 @@ static int32_t click_beat_now(void)
 }
 
 /* everything that happens between two rendered blocks */
+/* Shared PANIC operation; caller owns the audio/IRQ state. */
+static void panic_all_now(void)
+{
+    panic_all_req=0;
+    mo_flush_of((1u<<NTRK)-1u);
+    for(unsigned i=0;i<NTRK;++i)midi_silence_track(i);
+    for(unsigned i=0;i<MIDI_STATE_CHANNELS;++i) {
+        midi_ch[i].pedal=0;
+        midi_ch[i].targets=0;
+    }
+    panic_req=0;
+}
+
 static void events_block(uint32_t n)
 {
     uint32_t i, pr, fo, seq_n = n;
@@ -2381,17 +2394,7 @@ static void events_block(uint32_t n)
     }
 #endif
     midi_route_update();                         /* receive setup only; no flash or UI work */
-    if (panic_all_req) {
-        panic_all_req = 0;
-        mo_flush_of((1u << NTRK) - 1u);
-        for (i = 0; i < NTRK; i++)
-            midi_silence_track(i);
-        for (i = 0; i < MIDI_STATE_CHANNELS; i++) {
-            midi_ch[i].pedal = 0;
-            midi_ch[i].targets = 0;
-        }
-        panic_req = 0;
-    }
+    if (panic_all_req) panic_all_now();
     if (mb_start_phase) {
         /* The panic above clears ownership, sustain, ARP and sounding voices.
          * Do not replay MIDI or local keys pressed during the startup modal. */
